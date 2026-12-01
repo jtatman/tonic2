@@ -58,6 +58,11 @@ class Node {
   virtual void prepare(double /*sampleRate*/, int /*maxBlock*/) {}
   // Audio thread. Must not allocate, lock, or throw. Must write every output sample.
   virtual void process(const ProcessArgs& args) = 0;
+  // Audio thread, at the moment a new graph replaces the running one: take over the running state of
+  // `previous` (phase, filter memory, envelope stage, delay contents, held voices) so the swap does not
+  // click. `previous` is the node built at the same position of the old graph and is guaranteed to have
+  // the same type and channel layout. Copy state only, never settings. Must not allocate.
+  virtual void adoptState(const Node& /*previous*/) noexcept {}
 
  private:
   std::vector<int> inputChannels_, outputChannels_;

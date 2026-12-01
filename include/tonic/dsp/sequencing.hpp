@@ -27,6 +27,11 @@ struct Metro {
 
  private:
   double sampleRate_ = 48000.0, phase_ = 1.0;
+
+ public:
+  // Graph swap: keep the beat where it was.
+  void adoptState(const Metro& o) { phase_ = o.phase_; }
+ private:
 };
 
 // Step sequencer: on each trigger, advance to the next of up to 64 values (wrapping).
@@ -49,6 +54,9 @@ struct Stepper {
  private:
   std::array<float, kMaxSteps> steps_{};
   int count_ = 1, index_ = -1;
+
+ public:
+  void adoptState(const Stepper& o) { index_ = o.index_; }
 };
 
 // Sample and hold: a new uniform random value in [min, max] on each trigger (deterministic per seed).
@@ -86,6 +94,10 @@ struct LfNoise {
   WhiteNoise noise_;
   double sampleRate_ = 48000.0, phase_ = 1.0;
   float from_ = 0.f, to_ = 0.f;
+
+ public:
+  void adoptState(const LfNoise& o) { phase_ = o.phase_; from_ = o.from_; to_ = o.to_; }
+ private:
   bool smooth_ = true;
 };
 

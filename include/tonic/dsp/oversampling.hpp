@@ -66,6 +66,9 @@ class HalfbandFilter {
   std::array<float, kTaps> coef_{};
   std::array<float, 2 * kTaps> hist_{};
   int pos_ = 0;
+
+ public:
+  void adoptState(const HalfbandFilter& o) { hist_ = o.hist_; pos_ = o.pos_; }
 };
 
 // Oversampler for factor 1, 2 or 4. Per base-rate sample: up() produces `factor` samples, the caller
@@ -118,6 +121,13 @@ class Oversampler {
  private:
   int factor_ = 1;
   HalfbandFilter up_[2], down_[2];  // [0] = base <-> 2x, [1] = 2x <-> 4x
+
+ public:
+  // Graph swap: continue another oversampler's filter histories, only at the same factor.
+  void adoptState(const Oversampler& o) {
+    if (o.factor_ != factor_) return;
+    for (int i = 0; i < 2; ++i) { up_[i].adoptState(o.up_[i]); down_[i].adoptState(o.down_[i]); }
+  }
 };
 
 }  // namespace tonic::dsp

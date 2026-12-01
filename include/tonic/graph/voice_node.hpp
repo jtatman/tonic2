@@ -130,6 +130,26 @@ class VoiceNode final : public Node {
     return c;
   }
 
+  // Graph swap: keep held and releasing notes sounding. Voice slots carry over one to one (same voice
+  // count only); each voice's own graph adopts its counterpart's state. Detune and glide follow the new
+  // configuration. No allocation.
+  void adoptState(const Node& previous) noexcept override {
+    const auto& o = static_cast<const VoiceNode&>(previous);
+    if (o.voices_.size() != voices_.size()) return;
+    for (size_t i = 0; i < voices_.size(); ++i) {
+      Voice& v = voices_[i];
+      const Voice& w = o.voices_[i];
+      v.note = w.note; v.vel = w.vel; v.bend = w.bend; v.press = w.press; v.timb = w.timb; v.semi = w.semi;
+      v.held = w.held; v.active = w.active; v.pendingTrigger = w.pendingTrigger; v.age = w.age;
+      if (v.graph && w.graph) v.graph->adoptStateFrom(*w.graph);
+    }
+    for (int i = 0; i < kMaxNotes; ++i) notes_[i] = o.notes_[i];
+    noteCount_ = o.noteCount_;
+    clock_ = o.clock_;
+    wheel_ = o.wheel_;
+    for (Voice& v : voices_) retune(v);
+  }
+
   void retune(Voice& v) const { v.hz = dsp::midiToHz(static_cast<float>(v.semi + v.bend + wheel_ * cfg_.bendRange)) * v.detune; }
 
   float detuneFor(int u) const {

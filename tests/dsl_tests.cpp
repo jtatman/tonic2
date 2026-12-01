@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -254,9 +255,100 @@ void testDemoSynths() {
   }
 }
 
+// ---- graph swaps carry running state --------------------------------------------------------------
+
+using Build = std::function<void(dsl::Patch&)>;
+
+// Left channel of: `a` for n1 frames (with `ev`), then a hot swap to `b` and n2 more frames.
+std::vector<float> renderWithSwap(const Build& a, const Build& b, int n1, int n2, std::vector<Event> ev, bool carry) {
+  dsl::Patch pa;
+  a(pa);
+  auto ca = pa.compile(kSr, kMax);
+  engine::Engine e;
+  e.prepare(kSr, kMax, ca.layout);
+  e.setCarryState(carry);
+  e.setGraph(std::move(ca.graph));
+  auto first = render::renderOffline(e, 2, n1, ev);
+  dsl::Patch pb;
+  b(pb);
+  e.setGraph(pb.compile(kSr, kMax).graph);  // adopted at the start of the next block, i.e. frame n1
+  auto second = render::renderOffline(e, 2, n2, {});
+  std::vector<float> out = first[0];
+  out.insert(out.end(), second[0].begin(), second[0].end());
+  return out;
+}
+
+std::vector<float> renderStraight(const Build& a, int frames, std::vector<Event> ev) {
+  dsl::Patch p;
+  a(p);
+  return renderPatch(p, 2, frames, std::move(ev))[0];
+}
+
+double rmsOf(const std::vector<float>& x, size_t from, size_t to) {
+  double s = 0;
+  for (size_t i = from; i < to; ++i) s += double(x[i]) * x[i];
+  return std::sqrt(s / double(to - from));
+}
+
+float maxStep(const std::vector<float>& x, size_t from, size_t to) {
+  float m = 0.f;
+  for (size_t i = from + 1; i < to; ++i) m = std::max(m, std::fabs(x[i] - x[i - 1]));
+  return m;
+}
+
+void testSwapsCarryState() {
+  const int n1 = 4096, n2 = 4096;
+
+  // An identical patch swapped in continues exactly where the old one was: oscillator phase and filter memory.
+  Build sawLadder = [](dsl::Patch& p) { p.output(p.saw(110.f) >> dsl::ladder(900.f, 0.6f, 1.5) >> dsl::pan(0.f)); };
+  const auto straight = renderStraight(sawLadder, n1 + n2, {});
+  const auto carried = renderWithSwap(sawLadder, sawLadder, n1, n2, {}, true);
+  const auto fresh = renderWithSwap(sawLadder, sawLadder, n1, n2, {}, false);
+  check(carried == straight, "swapping in an identical patch is seamless (phase and filter memory carried)", "bit-exact");
+  check(fresh != straight, "with carrying off, the new graph starts from scratch", "differs");
+
+  // Changed values take effect at the swap, without a jump.
+  Build brighter = [](dsl::Patch& p) { p.output(p.saw(110.f) >> dsl::ladder(1300.f, 0.6f, 1.5) >> dsl::pan(0.f)); };
+  const auto changed = renderWithSwap(sawLadder, brighter, n1, n2, {}, true);
+  const float typical = maxStep(straight, 0, straight.size());
+  const float atSwap = maxStep(changed, n1 - 64, n1 + 64);
+  check(changed != straight && atSwap <= 1.05f * typical, "new values apply at the swap without a jump",
+        "step at swap " + fmt(atSwap) + " vs largest step anywhere " + fmt(typical));
+
+  // A held note keeps sounding through the swap.
+  Build poly = [](dsl::Patch& p) {
+    auto v = p.voices({4, dsl::VoiceMode::Poly, 1, 0.f}, [](dsl::Patch& q) {
+      q.output(q.saw(q.pitch()) * q.adsr(0.005, 0.1, 0.7, 0.3) * 0.2f >> dsl::lowpass(2000.f, 0.7f));
+    });
+    p.output(v >> dsl::pan(0.f));
+  };
+  const std::vector<Event> held = {Event::noteOn(0, 57), Event::noteOn(0, 64)};
+  const auto polyStraight = renderStraight(poly, n1 + n2, held);
+  const auto polyCarried = renderWithSwap(poly, poly, n1, n2, held, true);
+  const auto polyFresh = renderWithSwap(poly, poly, n1, n2, held, false);
+  check(polyCarried == polyStraight && rmsOf(polyCarried, n1, n1 + n2) > 0.02,
+        "held notes keep sounding through a swap", "rms after swap " + fmt(rmsOf(polyCarried, n1, n1 + n2)));
+  check(rmsOf(polyFresh, n1 + 256, n1 + n2) < 1e-6, "without carrying, held notes are dropped at a swap", "silent");
+
+  // A reverb tail keeps ringing after the swap.
+  Build pluckVerb = [](dsl::Patch& p) {
+    auto v = p.voices({2, dsl::VoiceMode::Poly, 1, 0.f}, [](dsl::Patch& q) {
+      q.output(q.saw(q.pitch()) * q.adsr(0.002, 0.05, 0.0, 0.05) * 0.3f);
+    });
+    p.output(v >> dsl::pan(0.f) >> dsl::reverb(0.6f, 2.0f, 8000.f, 0.5f));
+  };
+  const std::vector<Event> pluck = {Event::noteOn(0, 60), Event::noteOff(1000, 60)};
+  const int t1 = 24000, t2 = 6000;
+  const auto verbStraight = renderStraight(pluckVerb, t1 + t2, pluck);
+  const auto verbCarried = renderWithSwap(pluckVerb, pluckVerb, t1, t2, pluck, true);
+  check(verbCarried == verbStraight && rmsOf(verbCarried, t1, t1 + t2) > 1e-3, "reverb tail rings on through a swap",
+        "tail rms " + fmt(rmsOf(verbCarried, t1, t1 + t2)));
+}
+
 }  // namespace
 
 int main() {
+  testSwapsCarryState();
   testArithmetic();
   testMatchesHandBuiltGraph();
   testFanOutSharesNodes();

@@ -167,6 +167,13 @@ class OscillatorNode final : public Node {
   }
  private:
   dsp::Oscillator osc_;
+
+ public:
+  void adoptState(const Node& previous) noexcept override {
+    const auto& o = static_cast<const OscillatorNode&>(previous);
+    osc_.adoptState(o.osc_);
+  }
+ private:
   dsp::Waveform wave_;
 };
 
@@ -205,6 +212,13 @@ class LadderNode final : public Node {
   double drive_;
   int oversample_;
   std::vector<dsp::Ladder> f_;
+
+ public:
+  void adoptState(const Node& previous) noexcept override {
+    const auto& o = static_cast<const LadderNode&>(previous);
+    for (size_t c = 0; c < f_.size(); ++c) f_[c].adoptState(o.f_[c]);
+  }
+ private:
   float lastFc_ = -1.f, lastRes_ = -1.f;
 };
 
@@ -232,6 +246,13 @@ class SvfNode final : public Node {
  private:
   Mode mode_;
   std::vector<dsp::Svf> f_;
+
+ public:
+  void adoptState(const Node& previous) noexcept override {
+    const auto& o = static_cast<const SvfNode&>(previous);
+    for (size_t c = 0; c < f_.size(); ++c) f_[c].adoptState(o.f_[c]);
+  }
+ private:
   float lastFc_ = -1.f, lastQ_ = -1.f;
 };
 
@@ -260,6 +281,14 @@ class EnvelopeNode final : public Node {
  private:
   dsp::Adsr env_;
   float last_[4] = {-1.f, -1.f, -1.f, -1.f};
+
+ public:
+  void adoptState(const Node& previous) noexcept override {
+    const auto& o = static_cast<const EnvelopeNode&>(previous);
+    env_.adoptState(o.env_);
+    open_ = o.open_;
+  }
+ private:
   bool open_ = false;
 };
 
@@ -294,6 +323,15 @@ class DelayNode final : public Node {
   float fb_, mix_;
   size_t len_ = 1, pos_ = 0;
   std::vector<std::vector<float>> lines_;
+
+ public:
+  void adoptState(const Node& previous) noexcept override {
+    const auto& o = static_cast<const DelayNode&>(previous);
+    if (o.len_ != len_) return;
+    for (size_t c = 0; c < lines_.size(); ++c) std::copy(o.lines_[c].begin(), o.lines_[c].end(), lines_[c].begin());
+    pos_ = o.pos_;
+  }
+ private:
 };
 
 // One-pole lag smoother (Tonic 1 .smoothed()). Inputs: 0 = signal (N ch), 1 = time constant (s).
@@ -314,6 +352,14 @@ class SmoothNode final : public Node {
   }
  private:
   std::vector<float> y_;
+
+ public:
+  void adoptState(const Node& previous) noexcept override {
+    const auto& o = static_cast<const SmoothNode&>(previous);
+    std::copy(o.y_.begin(), o.y_.end(), y_.begin());
+    primed_ = o.primed_;
+  }
+ private:
   double sr_ = 48000.0;
   float lastT_ = -1.f, k_ = 1.f;
   bool primed_ = false;

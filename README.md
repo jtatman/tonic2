@@ -94,6 +94,10 @@ engine.setParam(cutoff, 2000.f);                              // UI thread, smoo
 
 - Parameters live in the engine, so values survive graph swaps. Changes from events, the UI, and
   macros are smoothed per parameter and delivered to nodes as per-sample buffers.
+- Graph swaps also carry running state: the new graph's nodes take over the phase, filter and delay
+  memory, envelope stages and held voices of the nodes built at the same position in the old graph (same
+  type and channel layout), copying state but never settings. Rebuilding a patch with changed values is
+  therefore click-free, and held notes and reverb tails continue. `Engine::setCarryState(false)` turns it off.
 - Notes drive gate, trigger, pitch and velocity buffers (mono, last-note priority; polyphony is M5).
 - `render::renderOffline()` drives an engine with an event list; `render::writeWavFloat()` writes it.
   `build/tonic2_render out.wav` renders a demo phrase (oscillators, ladder, envelope, macro sweep).

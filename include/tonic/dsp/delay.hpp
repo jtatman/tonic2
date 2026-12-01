@@ -40,6 +40,15 @@ struct DelayLine {
  private:
   std::vector<float> buf_;
   size_t mask_ = 0, write_ = 0;
+
+ public:
+  // Graph swap: continue another line's contents (same buffer length only, so no allocation).
+  void adoptState(const DelayLine& o) {
+    if (o.buf_.size() != buf_.size()) return;
+    std::copy(o.buf_.begin(), o.buf_.end(), buf_.begin());
+    write_ = o.write_;
+  }
+ private:
   double sampleRate_ = 48000.0;
 };
 
@@ -66,6 +75,10 @@ struct StereoDelay {
 
  private:
   DelayLine l_, r_;
+
+ public:
+  void adoptState(const StereoDelay& o) { l_.adoptState(o.l_); r_.adoptState(o.r_); }
+ private:
   bool pingPong_ = false;
 };
 

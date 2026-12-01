@@ -67,6 +67,10 @@ struct Compressor {
   float attack_ = 0.005f, release_ = 0.1f;
   float attackCoef_ = coef(0.005f), releaseCoef_ = coef(0.1f);
   float reductionDb_ = 0.0f, env_ = 0.0f;
+
+ public:
+  // Graph swap: continue the detector and gain reduction, so a held signal does not pump.
+  void adoptState(const Compressor& o) { reductionDb_ = o.reductionDb_; env_ = o.env_; }
 };
 
 }  // namespace tonic::dsp

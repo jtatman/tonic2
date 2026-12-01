@@ -117,6 +117,10 @@ struct Oscillator {
   const MinBlepTable* table_ = &MinBlepTable::get();  // shared, read-only after first use
   std::array<float, MinBlepTable::kTaps> ring_{};
   int ringIdx_ = 0;
+
+ public:
+  // Graph swap: continue another oscillator's running state (phase and pending band-limiting corrections).
+  void adoptState(const Oscillator& o) { phase_ = o.phase_; ring_ = o.ring_; ringIdx_ = o.ringIdx_; }
   Antialias antialias_ = Antialias::MinBlep;
   double sampleRate_ = 48000.0;
   double freq_ = 440.0;

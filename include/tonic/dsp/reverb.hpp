@@ -101,6 +101,19 @@ struct Reverb {
   size_t len_[kLines] = {};
   float gain_[kLines] = {};
   float lp_[kLines] = {};
+
+ public:
+  // Graph swap: keep the tail ringing (same line lengths only, so no allocation).
+  void adoptState(const Reverb& o) {
+    for (int i = 0; i < kLines; ++i) {
+      if (o.buf_[i].size() != buf_[i].size()) return;  // lengths may differ: they follow this reverb's own settings
+    }
+    for (int i = 0; i < kLines; ++i) {
+      std::copy(o.buf_[i].begin(), o.buf_[i].end(), buf_[i].begin());
+      lp_[i] = o.lp_[i];
+    }
+    pos_ = o.pos_;
+  }
 };
 
 }  // namespace tonic::dsp

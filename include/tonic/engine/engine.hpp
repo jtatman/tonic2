@@ -170,6 +170,10 @@ class Engine {
   }
 
   bool hasActiveGraph() const { return active_ != nullptr; }
+  // Control thread: whether a new graph takes over the running state of the one it replaces (phase,
+  // filter and delay memory, held voices) so swaps do not click. On by default; off makes every new graph
+  // start from silence, as a freshly prepared patch would.
+  void setCarryState(bool on) { carryState_.store(on, std::memory_order_relaxed); }
 
  private:
   void adoptPending() {
@@ -177,6 +181,7 @@ class Engine {
     if (active_ && retired_.full()) return;  // try again next block, once garbage is collected
     graph::CompiledGraph* g = pending_.exchange(nullptr, std::memory_order_acq_rel);
     if (!g) return;
+    if (active_ && carryState_.load(std::memory_order_relaxed)) g->adoptStateFrom(*active_);
     if (active_) retired_.push(active_);  // cannot fail: checked full() above, single producer
     active_ = g;
   }
@@ -292,6 +297,7 @@ class Engine {
   bool pendingTrigger_ = false;
 
   std::atomic<graph::CompiledGraph*> pending_{nullptr};
+  std::atomic<bool> carryState_{true};
   graph::CompiledGraph* active_ = nullptr;  // owned by the audio thread
   SpscQueue<graph::CompiledGraph*, 64> retired_;
 };

@@ -40,6 +40,10 @@ struct Svf {
   double sampleRate_ = 48000.0, cutoff_ = 1000.0, q_ = 0.70710678;
   double k_ = 1.41421356, a1_ = 0, a2_ = 0, a3_ = 0;
   double ic1_ = 0, ic2_ = 0;
+
+ public:
+  // Graph swap: continue another filter's memory. Coefficients stay this filter's own.
+  void adoptState(const Svf& o) { ic1_ = o.ic1_; ic2_ = o.ic2_; }
 };
 
 // Four-pole (24 dB/oct) ladder low-pass, ZDF solve of the feedback loop.
@@ -93,6 +97,13 @@ struct Ladder {
   double sampleRate_ = 48000.0, cutoff_ = 1000.0, k_ = 0.0, drive_ = 1.0, G_ = 0.0;
   Oversampler os_;
   double s_[4] = {0, 0, 0, 0};
+
+ public:
+  // Graph swap: continue another ladder's stage memory (and oversampler history at the same factor).
+  void adoptState(const Ladder& o) {
+    for (int i = 0; i < 4; ++i) s_[i] = o.s_[i];
+    os_.adoptState(o.os_);
+  }
 };
 
 }  // namespace tonic::dsp

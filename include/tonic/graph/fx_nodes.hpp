@@ -39,6 +39,13 @@ class LfNoiseNode final : public Node {
   }
  private:
   dsp::LfNoise lf_;
+
+ public:
+  void adoptState(const Node& previous) noexcept override {
+    const auto& o = static_cast<const LfNoiseNode&>(previous);
+    lf_.adoptState(o.lf_);
+  }
+ private:
   uint32_t seed_;
   bool smooth_;
 };
@@ -53,6 +60,13 @@ class MetroNode final : public Node {
   }
  private:
   dsp::Metro metro_;
+
+ public:
+  void adoptState(const Node& previous) noexcept override {
+    const auto& o = static_cast<const MetroNode&>(previous);
+    metro_.adoptState(o.metro_);
+  }
+ private:
   double division_;
 };
 
@@ -69,6 +83,13 @@ class StepperNode final : public Node {
   }
  private:
   dsp::Stepper stepper_;
+
+ public:
+  void adoptState(const Node& previous) noexcept override {
+    const auto& o = static_cast<const StepperNode&>(previous);
+    stepper_.adoptState(o.stepper_);
+  }
+ private:
   std::vector<float> values_;
 };
 
@@ -105,6 +126,13 @@ class ModDelayNode final : public Node {
   }
  private:
   dsp::StereoDelay d_;
+
+ public:
+  void adoptState(const Node& previous) noexcept override {
+    const auto& o = static_cast<const ModDelayNode&>(previous);
+    d_.adoptState(o.d_);
+  }
+ private:
   double max_;
   bool pingPong_;
   float ratio_;
@@ -149,6 +177,13 @@ class ReverbNode final : public Node {
     if (damping != last_[2]) { last_[2] = damping; r_.setDamping(damping); }
   }
   dsp::Reverb r_;
+
+ public:
+  void adoptState(const Node& previous) noexcept override {
+    const auto& o = static_cast<const ReverbNode&>(previous);
+    r_.adoptState(o.r_);
+  }
+ private:
   float last_[3] = {-1.f, -1.f, -1.f};
 };
 
@@ -179,6 +214,13 @@ class CompressorNode final : public Node {
     if (makeup != last_[4]) { last_[4] = makeup; c_.setMakeup(makeup); }
   }
   dsp::Compressor c_;
+
+ public:
+  void adoptState(const Node& previous) noexcept override {
+    const auto& o = static_cast<const CompressorNode&>(previous);
+    c_.adoptState(o.c_);
+  }
+ private:
   bool sidechain_;
   float last_[5];
 };

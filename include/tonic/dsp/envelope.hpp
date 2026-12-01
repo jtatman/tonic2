@@ -67,6 +67,10 @@ struct Adsr {
   double releaseCoef_ = 0, releaseBase_ = 0;
   double out_ = 0.0;
   Stage stage_ = Stage::Idle;
+
+ public:
+  // Graph swap: continue another envelope's stage and level; times and sustain stay this one's own.
+  void adoptState(const Adsr& o) { out_ = o.out_; stage_ = o.stage_; }
 };
 
 }  // namespace tonic::dsp

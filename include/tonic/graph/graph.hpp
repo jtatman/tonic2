@@ -12,6 +12,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <typeinfo>
 #include <vector>
 
 #include "node.hpp"
@@ -48,6 +49,21 @@ class CompiledGraph {
   int maxBlock() const { return maxBlock_; }
   int numBuffers() const { return numBuffers_; }
   int numSteps() const { return static_cast<int>(steps_.size()); }
+
+  // Audio thread, when this graph replaces `previous`: every node takes over the running state of the
+  // node built at the same position (builder order) in `previous`, if both have the same type and channel
+  // layout. A patch rebuilt from the same code with changed values lines up node for node, so oscillators
+  // keep their phase, filters and delays their memory, and held notes keep sounding. No allocation.
+  void adoptStateFrom(const CompiledGraph& previous) noexcept {
+    const size_t n = std::min(nodes_.size(), previous.nodes_.size());
+    for (size_t i = 0; i < n; ++i) {
+      Node& now = *nodes_[i];
+      const Node& before = *previous.nodes_[i];
+      if (typeid(now) == typeid(before) && now.inputChannels() == before.inputChannels() &&
+          now.outputChannels() == before.outputChannels())
+        now.adoptState(before);
+    }
+  }
   int numOutputChannels() const { return static_cast<int>(outPtrs_.size()); }
   int numInputChannels() const { return numInputChannels_; }
 

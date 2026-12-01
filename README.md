@@ -172,6 +172,13 @@ float peak = lead.meter->readAndReset();         // any thread
   be a parameter, so serial/parallel morphs crossfade without clicks. Backward routes are rejected.
 - Every setting is a Value, so parameters, macros and modulation all work.
 
+**Loudness and limiting.** `mix.master()` ends in a BS.1770 / EBU R128 loudness meter: `mix.masterLoudness()`
+gives momentary (400 ms), short-term (3 s) and gated integrated LUFS, plus 300 ms RMS and peak, readable from any
+thread (`dsp::LoudnessMeter`, verified on the EBU Tech 3341 reference signals at 44.1 and 48 kHz). An optional
+lookahead brickwall limiter sits before it: `mix.master({}, {.on = true, .ceilingDb = -1.f})`, or
+`signal >> dsl::brickwall(-1.f)` anywhere. Its output never exceeds the ceiling (sample peaks), and it reports
+`lookahead - 1` frames of latency. `dsl::loudness(readout)` taps loudness on any signal.
+
 ## Plugins (M7, `adapters/dpf/`)
 
 Any patch becomes a VST3 / CLAP / LV2 plugin through [DPF](https://github.com/DISTRHO/DPF) (ISC license,

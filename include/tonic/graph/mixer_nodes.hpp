@@ -6,6 +6,8 @@
 #include <cmath>
 #include <memory>
 
+#include "../dsp/limiter.hpp"
+#include "../dsp/loudness.hpp"
 #include "../dsp/math.hpp"
 #include "node.hpp"
 
@@ -94,6 +96,88 @@ class MeterNode final : public Node {
 
  private:
   std::shared_ptr<Meter> meter_;
+};
+
+// Loudness readout (BS.1770 / EBU R128), readable from any thread; updated every 100 ms.
+struct LoudnessReadout {
+  std::atomic<float> momentary{-120.f}, shortTerm{-120.f}, integrated{-120.f}, rmsDb{-120.f}, peakDb{-120.f};
+  std::atomic<bool> resetRequested{false};
+  dsp::LoudnessValues read() const {
+    dsp::LoudnessValues v;
+    v.momentary = momentary.load(std::memory_order_relaxed);
+    v.shortTerm = shortTerm.load(std::memory_order_relaxed);
+    v.integrated = integrated.load(std::memory_order_relaxed);
+    v.rmsDb = rmsDb.load(std::memory_order_relaxed);
+    v.peakDb = peakDb.load(std::memory_order_relaxed);
+    return v;
+  }
+  // Any thread: restart integrated loudness (takes effect at the next audio block).
+  void resetIntegrated() { resetRequested.store(true, std::memory_order_relaxed); }
+};
+
+// Passes audio through unchanged and meters its loudness into a shared LoudnessReadout.
+class LoudnessMeterNode final : public Node {
+ public:
+  LoudnessMeterNode(int channels, std::shared_ptr<LoudnessReadout> readout)
+      : Node({channels}, {channels}), readout_(std::move(readout)) {}
+  void prepare(double sr, int) override { meter_.prepare(sr, outputChannels()[0]); }
+  void process(const ProcessArgs& a) override {
+    if (readout_->resetRequested.exchange(false, std::memory_order_relaxed)) meter_.resetIntegrated();
+    const int ch = outputChannels()[0], metered = std::min(ch, dsp::LoudnessMeter::kMaxChannels);
+    for (int c = 0; c < ch; ++c) std::copy(a.input(0, c), a.input(0, c) + a.numFrames, a.output(0, c));
+    float frame[dsp::LoudnessMeter::kMaxChannels] = {};
+    for (int i = 0; i < a.numFrames; ++i) {
+      for (int c = 0; c < metered; ++c) frame[c] = a.input(0, c)[i];
+      if (meter_.process(frame)) publish();
+    }
+  }
+  void adoptState(const Node& previous) noexcept override {
+    meter_ = static_cast<const LoudnessMeterNode&>(previous).meter_;  // fixed-size arrays: no allocation
+  }
+
+ private:
+  void publish() {
+    const auto& v = meter_.values();
+    readout_->momentary.store(v.momentary, std::memory_order_relaxed);
+    readout_->shortTerm.store(v.shortTerm, std::memory_order_relaxed);
+    readout_->integrated.store(v.integrated, std::memory_order_relaxed);
+    readout_->rmsDb.store(v.rmsDb, std::memory_order_relaxed);
+    readout_->peakDb.store(v.peakDb, std::memory_order_relaxed);
+  }
+  std::shared_ptr<LoudnessReadout> readout_;
+  dsp::LoudnessMeter meter_;
+};
+
+// Lookahead brickwall limiter (dsp::Limiter): the output never exceeds the ceiling.
+// Inputs: 0 = signal (N channels, linked), 1 = ceiling (dBFS), 2 = release (s). The lookahead is fixed at
+// construction because it sets the latency (latency() = lookahead - 1 frames).
+class LimiterNode final : public Node {
+ public:
+  LimiterNode(int channels, double lookaheadMs) : Node({channels, 1, 1}, {channels}), lookaheadMs_(lookaheadMs) {}
+  void prepare(double sr, int) override {
+    lim_.prepare(sr, outputChannels()[0], std::max(1, static_cast<int>(std::lround(lookaheadMs_ * 0.001 * sr))));
+    lastCeiling_ = lastRelease_ = -1e9f;
+  }
+  void process(const ProcessArgs& a) override {
+    const int ch = std::min(outputChannels()[0], dsp::Limiter::kMaxChannels);
+    const float *ceiling = a.input(1, 0), *release = a.input(2, 0);
+    float frame[dsp::Limiter::kMaxChannels] = {};
+    for (int i = 0; i < a.numFrames; ++i) {
+      if (ceiling[i] != lastCeiling_) { lastCeiling_ = ceiling[i]; lim_.setCeilingDb(lastCeiling_); }
+      if (release[i] != lastRelease_) { lastRelease_ = release[i]; lim_.setRelease(lastRelease_); }
+      for (int c = 0; c < ch; ++c) frame[c] = a.input(0, c)[i];
+      lim_.process(frame);
+      for (int c = 0; c < ch; ++c) a.output(0, c)[i] = frame[c];
+    }
+  }
+  int latency() const override { return lim_.latency(); }
+  void adoptState(const Node& previous) noexcept override { lim_.adoptState(static_cast<const LimiterNode&>(previous).lim_); }
+  float reductionDb() const { return lim_.reductionDb(); }
+
+ private:
+  double lookaheadMs_;
+  dsp::Limiter lim_;
+  float lastCeiling_ = -1e9f, lastRelease_ = -1e9f;
 };
 
 }  // namespace tonic::graph

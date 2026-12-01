@@ -205,6 +205,49 @@ void testRealtimeAndMeterThreads() {
         std::to_string(g_audioAllocs.load()) + " allocs, " + std::to_string(reads.load()) + " UI reads");
 }
 
+void testMasterLoudnessAndLimiter() {
+  // A centred mono 1 kHz sine whose panned level is -23 dBFS per channel reads -23 LUFS on the master.
+  {
+    dsl::Patch p;
+    dsl::Mixer mix(p);
+    const float amp = std::pow(10.f, -23.f / 20.f) / std::sqrt(0.5f);  // constant-power centre: -3 dB per side
+    mix.strip(p.sine(1000.f) * amp);
+    p.output(mix.master());
+    auto readout = mix.masterLoudness();
+    auto r = render(p, static_cast<int>(kSr * 5));
+    const auto v = readout->read();
+    check(r.error.empty() && std::fabs(v.integrated + 23.f) < 0.1f && std::fabs(v.momentary + 23.f) < 0.1f,
+          "master loudness: -23 dBFS sine reads -23 LUFS", fmt(v.momentary) + " M, " + fmt(v.integrated) + " I");
+    readout->resetIntegrated();
+    check(readout->resetRequested.load(), "integrated loudness reset is requested for the next block", "ok");
+  }
+  // The master limiter holds its ceiling on a strip driven 12 dB hot, without allocating.
+  {
+    dsl::Patch p;
+    dsl::Mixer mix(p);
+    mix.strip(p.saw(110.f) * 0.9f, {.gainDb = 12.f});
+    p.output(mix.master({}, {.on = true, .ceilingDb = -1.f}));
+    auto c = p.compile(kSr, kMax);
+    engine::Engine e;
+    e.prepare(kSr, kMax, c.layout);
+    e.setGraph(std::move(c.graph));
+    std::vector<float> l(kMax), r(kMax);
+    float* outs[2] = {l.data(), r.data()};
+    float peak = 0.f;
+    g_audioAllocs = 0;
+    tl_audio = true;
+    for (int i = 0; i < 2000; ++i) {
+      e.process(nullptr, 0, outs, 2, kMax, nullptr, 0);
+      for (int k = 0; k < kMax; ++k) peak = std::max(peak, std::max(std::fabs(l[static_cast<size_t>(k)]), std::fabs(r[static_cast<size_t>(k)])));
+    }
+    tl_audio = false;
+    const float ceiling = std::pow(10.f, -1.f / 20.f);
+    check(peak <= ceiling * 1.000001f && peak > 0.9f * ceiling && g_audioAllocs == 0,
+          "master brickwall holds -1 dBFS on a +12 dB strip, no audio allocations",
+          "peak " + fmt(20 * std::log10(peak)) + " dBFS, " + std::to_string(g_audioAllocs.load()) + " allocs");
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -214,6 +257,7 @@ int main() {
   testGroupsAndMeters();
   testFxMatrix();
   testRealtimeAndMeterThreads();
+  testMasterLoudnessAndLimiter();
   std::printf("\n%d failure(s)\n", failures);
   return failures == 0 ? 0 : 1;
 }

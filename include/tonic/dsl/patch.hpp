@@ -28,6 +28,7 @@
 #include "../engine/params.hpp"
 #include "../graph/fx_nodes.hpp"
 #include "../graph/graph.hpp"
+#include "../graph/mixer_nodes.hpp"
 #include "../graph/signal_nodes.hpp"
 #include "../graph/voice_node.hpp"
 
@@ -437,6 +438,29 @@ struct Reverb {
 inline Reverb reverb(Value size = 0.5f, Value decay = 1.8f, Value damping = 8000.f, Value mix = 0.25f) {
   return {size, decay, damping, mix};
 }
+
+// Lookahead brickwall limiter (linked across channels): the output never exceeds `ceilingDb`.
+// Adds lookaheadMs of latency (minus one frame). For a master bus; use compressor()/limiter() for tone.
+struct Brickwall {
+  Value ceilingDb, release;
+  double lookaheadMs;
+  Signal apply(Signal in) const {
+    return in.patch()->effect(std::make_unique<graph::LimiterNode>(in.channels(), lookaheadMs), in, {ceilingDb, release},
+                              in.channels());
+  }
+};
+inline Brickwall brickwall(Value ceilingDb = -1.f, Value release = 0.1f, double lookaheadMs = 1.5) {
+  return {ceilingDb, release, lookaheadMs};
+}
+
+// Loudness meter tap (BS.1770 / EBU R128): passes audio through and fills `readout` every 100 ms.
+struct Loudness {
+  std::shared_ptr<graph::LoudnessReadout> readout;
+  Signal apply(Signal in) const {
+    return in.patch()->effect(std::make_unique<graph::LoudnessMeterNode>(in.channels(), readout), in, {}, in.channels());
+  }
+};
+inline Loudness loudness(std::shared_ptr<graph::LoudnessReadout> readout) { return {std::move(readout)}; }
 
 // Compressor / limiter (linked across channels). Set `sidechain` to duck from another signal.
 struct Compressor {

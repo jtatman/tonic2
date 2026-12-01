@@ -63,6 +63,8 @@ class Node {
   // click. `previous` is the node built at the same position of the old graph and is guaranteed to have
   // the same type and channel layout. Copy state only, never settings. Must not allocate.
   virtual void adoptState(const Node& /*previous*/) noexcept {}
+  // Frames by which this node delays its input (lookahead, oversampling filters). Valid after prepare().
+  virtual int latency() const { return 0; }
 
  private:
   std::vector<int> inputChannels_, outputChannels_;

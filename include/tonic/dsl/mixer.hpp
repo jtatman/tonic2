@@ -26,6 +26,14 @@ namespace tonic::dsl {
 using graph::Meter;
 using graph::PanLaw;
 
+// Master-bus brickwall limiter settings (off by default).
+struct MasterLimiter {
+  bool on = false;
+  Value ceilingDb = -1.f;
+  Value release = 0.1f;
+  double lookaheadMs = 1.5;
+};
+
 struct StripSettings {
   Value gainDb = 0.f;
   Value pan = 0.f;
@@ -84,13 +92,18 @@ class Mixer {
   }
 
   // The master strip (no solo). Call once, after all strips; route the result to the patch output.
-  Signal master(const StripSettings& s = {}) {
+  // Signal flow: strip (peak meter) -> optional brickwall limiter -> loudness meter (masterLoudness()).
+  Signal master(const StripSettings& s = {}, const MasterLimiter& limit = {}) {
     StripSettings m = s;
     m.solo = 0.f;
     masterStrip_ = build(masterSum_, m, false);
-    return masterStrip_.post;
+    Signal out = masterStrip_.post;
+    if (limit.on) out = out >> brickwall(limit.ceilingDb, limit.release, limit.lookaheadMs);
+    return out >> loudness(masterLoudness_);
   }
   std::shared_ptr<Meter> masterMeter() const { return masterStrip_.meter; }
+  // Loudness of the master output (after the limiter), updated every 100 ms; read from any thread.
+  std::shared_ptr<graph::LoudnessReadout> masterLoudness() const { return masterLoudness_; }
 
  private:
   Strip build(Signal in, const StripSettings& s, bool soloable) {
@@ -121,6 +134,7 @@ class Mixer {
   Patch& p_;
   Signal masterSum_, soloSum_, anySolo_;
   Strip masterStrip_;
+  std::shared_ptr<graph::LoudnessReadout> masterLoudness_ = std::make_shared<graph::LoudnessReadout>();
 };
 
 // ---- FX matrix: K effect slots with a feed-forward routing matrix ----

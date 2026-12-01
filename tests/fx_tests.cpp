@@ -1,11 +1,14 @@
 // FX kernel tests (reverb, compressor): measurable behavior. No framework needed.
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
 
 #include "tonic/dsp/dynamics.hpp"
+#include "tonic/dsp/limiter.hpp"
+#include "tonic/dsp/loudness.hpp"
 #include "tonic/dsp/reverb.hpp"
 
 using namespace tonic::dsp;
@@ -147,11 +150,113 @@ void testCompressor() {
   }
 }
 
+// ---- loudness (EBU Tech 3341 reference signals) ----
+
+struct Segment { double dbfs, seconds; };
+
+// Stereo 1 kHz sine, same amplitude in both channels, through the meter; returns the final values.
+LoudnessValues meterSine(const std::vector<Segment>& segs, double sr) {
+  LoudnessMeter m;
+  m.prepare(sr, 2);
+  long long n = 0;
+  for (const auto& s : segs) {
+    const double a = std::pow(10.0, s.dbfs / 20.0);
+    const long long frames = static_cast<long long>(s.seconds * sr);
+    for (long long i = 0; i < frames; ++i, ++n) {
+      const float v = static_cast<float>(a * std::sin(2.0 * 3.14159265358979323846 * 1000.0 * double(n) / sr));
+      const float ch[2] = {v, v};
+      m.process(ch);
+    }
+  }
+  return m.values();
+}
+
+void testLoudness() {
+  for (double sr : {48000.0, 44100.0}) {
+    const auto v = meterSine({{-23.0, 20.0}}, sr);
+    const std::string at = " at " + fmt(sr / 1000) + " kHz";
+    check(std::fabs(v.momentary + 23.0) < 0.1 && std::fabs(v.shortTerm + 23.0) < 0.1 && std::fabs(v.integrated + 23.0) < 0.1,
+          "EBU 3341 #1: -23 dBFS stereo 1 kHz reads -23.0 LUFS (M, S, I)" + at,
+          fmt(v.momentary) + " / " + fmt(v.shortTerm) + " / " + fmt(v.integrated));
+  }
+  const auto v2 = meterSine({{-33.0, 20.0}}, 48000.0);
+  check(std::fabs(v2.integrated + 33.0) < 0.1, "EBU 3341 #2: -33 dBFS reads -33.0 LUFS", fmt(v2.integrated));
+  const auto v3 = meterSine({{-36.0, 10.0}, {-23.0, 60.0}, {-36.0, 10.0}}, 48000.0);
+  check(std::fabs(v3.integrated + 23.0) < 0.1, "EBU 3341 #3: relative gate ignores the -36 dBFS parts", fmt(v3.integrated));
+  const auto v4 = meterSine({{-72.0, 10.0}, {-36.0, 10.0}, {-23.0, 60.0}, {-36.0, 10.0}, {-72.0, 10.0}}, 48000.0);
+  check(std::fabs(v4.integrated + 23.0) < 0.1, "EBU 3341 #4: absolute and relative gates together", fmt(v4.integrated));
+  const auto v1 = meterSine({{-23.0, 2.0}}, 48000.0);
+  check(std::fabs(v1.rmsDb - (-23.0 - 3.0103)) < 0.05 && std::fabs(v1.peakDb + 23.0) < 0.05, "RMS and peak of a sine",
+        "rms " + fmt(v1.rmsDb) + " dBFS, peak " + fmt(v1.peakDb) + " dBFS");
+}
+
+// ---- lookahead limiter ----
+
+void testLimiter() {
+  const double sr = 48000.0;
+  const int lookahead = 72;
+  const float ceilingDb = -1.0f;
+  const double ceiling = std::pow(10.0, ceilingDb / 20.0);
+
+  {  // Loud noise with spikes: never above the ceiling.
+    Limiter lim;
+    lim.prepare(sr, 2, lookahead);
+    lim.setCeilingDb(ceilingDb);
+    lim.setRelease(0.05f);
+    uint32_t s = 12345;
+    double worst = 0.0;
+    for (int i = 0; i < 200000; ++i) {
+      s = s * 1664525u + 1013904223u;
+      const float base = (static_cast<float>(s >> 8) / 16777216.f * 2.f - 1.f) * 1.5f;
+      float ch[2] = {base * (i % 997 == 0 ? 4.f : 1.f), -base * 0.7f};
+      lim.process(ch);
+      worst = std::max(worst, double(std::max(std::fabs(ch[0]), std::fabs(ch[1]))));
+    }
+    check(worst <= ceiling * (1.0 + 1e-6), "limiter output never exceeds the ceiling (noise with 4x spikes)",
+          "peak " + fmt(20 * std::log10(worst)) + " dBFS, ceiling " + fmt(ceilingDb));
+  }
+  {  // Below the ceiling: unchanged, delayed by exactly latency() frames.
+    Limiter lim;
+    lim.prepare(sr, 2, lookahead);
+    lim.setCeilingDb(ceilingDb);
+    std::vector<float> in(4000), out(4000);
+    for (size_t i = 0; i < in.size(); ++i) in[i] = 0.5f * static_cast<float>(std::sin(0.01 * double(i)));
+    for (size_t i = 0; i < in.size(); ++i) {
+      float ch[2] = {in[i], in[i]};
+      lim.process(ch);
+      out[i] = ch[0];
+    }
+    const int d = lim.latency();
+    bool same = d == lookahead - 1;
+    for (size_t i = static_cast<size_t>(d); i < in.size(); ++i) same &= out[i] == in[i - static_cast<size_t>(d)];
+    check(same, "below the ceiling the limiter is transparent, delayed by latency() frames", "latency " + std::to_string(d));
+  }
+  {  // A single spike after silence is caught; then the gain recovers.
+    Limiter lim;
+    lim.prepare(sr, 1, lookahead);
+    lim.setCeilingDb(ceilingDb);
+    lim.setRelease(0.02f);
+    double peak = 0.0;
+    float lastReduction = 0.f;
+    for (int i = 0; i < 48000; ++i) {
+      float x = i == 1000 ? 8.0f : 0.1f;
+      lim.process(&x);
+      peak = std::max(peak, double(std::fabs(x)));
+      if (i == 47999) lastReduction = lim.reductionDb();
+    }
+    check(peak <= ceiling * (1.0 + 1e-6) && peak > 0.5 * ceiling, "an 18 dB spike after silence is limited to the ceiling",
+          "peak " + fmt(20 * std::log10(peak)) + " dBFS");
+    check(lastReduction < 0.1f, "gain recovers after the spike (release)", fmt(lastReduction) + " dB left");
+  }
+}
+
 }  // namespace
 
 int main() {
   testReverb();
   testCompressor();
+  testLoudness();
+  testLimiter();
   std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
   return failures ? 1 : 0;
 }

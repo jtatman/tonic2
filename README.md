@@ -17,6 +17,7 @@ mixer, and a DPF plugin adapter; see the [design document](https://github.com/jt
 
 For where machine learning could plug in (sound matching, text-to-patch, neural nodes), see the
 [AI synthesis survey](docs/ai-synthesis-survey.md).
+Where the project goes next, with needs, wants and milestones: [roadmap](docs/roadmap.md).
 
 ## DSP kernels (`include/tonic/dsp/`, header-only)
 

@@ -1,6 +1,6 @@
 # tonic2 roadmap
 
-Status: 2026-12-01. M8 is done (v0.1.0); next is M9. This replaces the open-ended "what next" lists: everything below is sorted into
+Status: 2026-12-01. M8 is done (v0.1.0) and M9 is done; next is M10. This replaces the open-ended "what next" lists: everything below is sorted into
 needs, wants and nice-to-haves, and grouped into milestones with exit criteria. Milestones M1-M7 (the
 Phase 1 core) are done; this document starts at M8. Beads epics track each milestone.
 
@@ -129,7 +129,7 @@ Each milestone ends with CI green, tests and measurements for everything new, do
 | Milestone | Content | Exit criteria |
 |-|-|-|
 | **M8 Core 0.1** (done, v0.1.0) | one node family; state carried across swaps; latency reporting; presets as data; loudness meter and brickwall limiter; macOS host test. In-block automation deferred past v0.1 | tagged v0.1.0, API overview (docs/api.md), CHANGELOG |
-| **M9 Measurement bench** | frequency response, THD/IMD vs level, compressor curves and timing, noise floor; CLI; reports in docs | every existing effect has measurement tests; numbers in the README |
+| **M9 Measurement bench** (done) | response and phase, THD/THD+N vs level, odd/even, SMPTE IMD, latency, static curves, attack/release, RT60, noise, aliasing; `tonic2_measure`; report in docs/measurements.md | every effect has measurement tests (`measure_effects_tests`); two calibration offsets found and tracked under M11 |
 | **M10 Character I: nonlinear stages and filters** | ADAA waveshapers, diode/triode/transformer/tape saturation, diode ladder, OTA filter, passive EQ | each block measured against its stated maths; reference renders |
 | **M11 Character II: dynamics and time** | VCA/opto/FET/vari-mu compressors, BBD chorus/delay, tape delay, spring reverb | static curves and timing measured; BBD port A/B against `mausynth-rebuild` |
 | **M12 Vintage voice and channel strip** | flagship polysynth voice and console channel built only from blocks; plugin builds; preset bank | presets authored; real-host tests; CPU budget documented |

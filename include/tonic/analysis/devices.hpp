@@ -1,0 +1,176 @@
+// The library's processing kernels as bench devices with representative settings, for the measurement
+// bench (measure.hpp, tools/measure.cpp, tests/measure_effects_tests.cpp). Each device states what kind
+// of processor it is, which decides the measurements that make sense for it.
+#pragma once
+
+#include <array>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "../dsp/delay.hpp"
+#include "../dsp/dynamics.hpp"
+#include "../dsp/filters.hpp"
+#include "../dsp/limiter.hpp"
+#include "../dsp/oversampling.hpp"
+#include "../dsp/reverb.hpp"
+#include "measure.hpp"
+
+namespace tonic::analysis {
+
+enum class DeviceKind { Filter, Saturation, Dynamics, Delay, Reverb, LoFi, Utility };
+
+struct BenchDevice {
+  std::string name;         // short id, e.g. "svf-lowpass"
+  std::string description;  // settings in words
+  DeviceKind kind;
+  DeviceFactory make;
+  int reportedLatency = 0;  // what the kernel says about itself (checked against the measurement)
+  double stepHighDb = -6.0; // level of the high step in attack / release measurements (dynamics)
+};
+
+inline const char* kindName(DeviceKind k) {
+  switch (k) {
+    case DeviceKind::Filter: return "filter";
+    case DeviceKind::Saturation: return "saturation";
+    case DeviceKind::Dynamics: return "dynamics";
+    case DeviceKind::Delay: return "delay";
+    case DeviceKind::Reverb: return "reverb";
+    case DeviceKind::LoFi: return "lo-fi";
+    case DeviceKind::Utility: return "utility";
+  }
+  return "?";
+}
+
+inline std::vector<BenchDevice> standardDevices(double sr) {
+  std::vector<BenchDevice> d;
+
+  auto svf = [sr](int mode, double hz, double q) -> DeviceFactory {
+    return [sr, mode, hz, q] {
+      auto f = std::make_shared<dsp::Svf>();
+      f->prepare(sr);
+      f->setCutoff(hz);
+      f->setQ(q);
+      return Processor([f, mode](float x) {
+        const auto o = f->process(x);
+        return mode == 0 ? o.low : mode == 1 ? o.high : mode == 2 ? o.band : o.notch;
+      });
+    };
+  };
+  d.push_back({"svf-lowpass", "state-variable low-pass, 1 kHz, Q 0.707", DeviceKind::Filter, svf(0, 1000, 0.7071)});
+  d.push_back({"svf-highpass", "state-variable high-pass, 1 kHz, Q 0.707", DeviceKind::Filter, svf(1, 1000, 0.7071)});
+  d.push_back({"svf-bandpass", "state-variable band-pass, 1 kHz, Q 4", DeviceKind::Filter, svf(2, 1000, 4.0)});
+  d.push_back({"svf-notch", "state-variable notch, 1 kHz, Q 2", DeviceKind::Filter, svf(3, 1000, 2.0)});
+
+  auto ladder = [sr](double hz, double res, double drive, int os) -> DeviceFactory {
+    return [sr, hz, res, drive, os] {
+      auto f = std::make_shared<dsp::Ladder>();
+      f->prepare(sr);
+      f->setOversampling(os);
+      f->setCutoff(hz);
+      f->setResonance(res);
+      f->setDrive(drive);
+      return Processor([f](float x) { return f->process(x); });
+    };
+  };
+  d.push_back({"ladder", "4-pole ladder low-pass, 1 kHz, resonance 0, drive 1", DeviceKind::Filter, ladder(1000, 0.0, 1.0, 1)});
+  d.push_back({"ladder-resonant", "ladder, 1 kHz, resonance 0.8", DeviceKind::Filter, ladder(1000, 0.8, 1.0, 1)});
+  {
+    dsp::Ladder probe;
+    probe.prepare(sr);
+    probe.setOversampling(4);
+    const int os4 = static_cast<int>(std::lround(probe.latency()));
+    d.push_back({"ladder-driven", "ladder, 8 kHz (open), drive 4, no oversampling", DeviceKind::Saturation, ladder(8000, 0.0, 4.0, 1)});
+    d.push_back({"ladder-driven-4x", "ladder, 8 kHz (open), drive 4, 4x oversampling", DeviceKind::Saturation,
+                 ladder(8000, 0.0, 4.0, 4), os4});
+  }
+
+  auto comp = [sr](float thr, float ratio, float knee, float att, float rel) -> DeviceFactory {
+    return [sr, thr, ratio, knee, att, rel] {
+      auto c = std::make_shared<dsp::Compressor>();
+      c->prepare(sr);
+      c->setThreshold(thr);
+      c->setRatio(ratio);
+      c->setKnee(knee);
+      c->setAttack(att);
+      c->setRelease(rel);
+      return Processor([c](float x) { return c->process(x); });
+    };
+  };
+  d.push_back({"compressor", "compressor, -20 dB threshold, 4:1, hard knee, 5 ms / 100 ms", DeviceKind::Dynamics,
+               comp(-20.f, 4.f, 0.f, 0.005f, 0.1f)});
+  d.push_back({"compressor-soft", "compressor, -20 dB, 4:1, 12 dB soft knee, 20 ms / 250 ms", DeviceKind::Dynamics,
+               comp(-20.f, 4.f, 12.f, 0.02f, 0.25f)});
+  {
+    const int la = static_cast<int>(std::lround(0.0015 * sr));
+    d.push_back({"brickwall", "lookahead brickwall limiter, -1 dB ceiling, 1.5 ms, 100 ms release", DeviceKind::Dynamics,
+                 [sr, la] {
+                   auto l = std::make_shared<dsp::Limiter>();
+                   l->prepare(sr, 1, la);
+                   l->setCeilingDb(-1.f);
+                   l->setRelease(0.1f);
+                   return Processor([l](float x) { l->process(&x); return x; });
+                 },
+                 la - 1, 6.0});
+  }
+
+  d.push_back({"delay", "delay line read 250 ms behind the write (cubic), no feedback", DeviceKind::Delay,
+               [sr] {
+                 auto line = std::make_shared<dsp::DelayLine>();
+                 line->prepare(sr, 1.0);
+                 const double samples = 0.25 * sr;
+                 return Processor([line, samples](float x) {
+                   const float y = line->read(samples);
+                   line->write(x);
+                   return y;
+                 });
+               },
+               static_cast<int>(std::lround(0.25 * sr))});
+  d.push_back({"reverb", "FDN reverb, size 0.5, decay 1.8 s, damping 8 kHz, fully wet (left)", DeviceKind::Reverb, [sr] {
+                 auto r = std::make_shared<dsp::Reverb>();
+                 r->prepare(sr);
+                 r->setSize(0.5f);
+                 r->setDecay(1.8f);
+                 r->setDamping(8000.f);
+                 return Processor([r](float x) {
+                   float l, rr;
+                   r->process(x, x, l, rr);
+                   return l;
+                 });
+               }});
+
+  auto crush = [sr](float bits) -> DeviceFactory {
+    return [sr, bits] {
+      auto c = std::make_shared<dsp::BitCrusher>();
+      c->prepare(sr);
+      return Processor([c, bits, sr](float x) { return c->process(x, bits, sr); });
+    };
+  };
+  d.push_back({"crush-8bit", "bitcrusher, 8 bits, no rate reduction", DeviceKind::LoFi, crush(8.f)});
+  d.push_back({"crush-12bit", "bitcrusher, 12 bits, no rate reduction", DeviceKind::LoFi, crush(12.f)});
+
+  auto oversampler = [](int factor) -> DeviceFactory {
+    return [factor] {
+      auto os = std::make_shared<dsp::Oversampler>();
+      os->prepare(factor);
+      return Processor([os, factor](float x) {
+        float buf[4];
+        os->up(x, buf);
+        (void)factor;
+        return os->down(buf);
+      });
+    };
+  };
+  {
+    dsp::Oversampler o2, o4;
+    o2.prepare(2);
+    o4.prepare(4);
+    d.push_back({"oversampler-2x", "halfband up/down pair, 2x (no processing between)", DeviceKind::Utility, oversampler(2),
+                 static_cast<int>(std::lround(o2.latency()))});
+    d.push_back({"oversampler-4x", "halfband up/down pair, 4x (no processing between)", DeviceKind::Utility, oversampler(4),
+                 static_cast<int>(std::lround(o4.latency()))});
+  }
+  return d;
+}
+
+}  // namespace tonic::analysis

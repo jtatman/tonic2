@@ -291,6 +291,27 @@ build-win\adapters\standalone\Release\tonic2_play.exe --null --notes --seconds 1
   (JACK or native audio). On Windows/MSVC DPF's native fallback is unavailable, so use `tonic2_play` there.
 - ASIO is not enabled: Steinberg's ASIO SDK is GPLv3 or proprietary, which would change the license of the binary.
 
+## Measurement bench (`include/tonic/analysis/measure.hpp`, `tools/measure.cpp`)
+
+Standard audio measurements for any processor, so every effect is checked by numbers rather than by ear:
+frequency and phase response, harmonics / THD / THD+N against level (with the odd/even balance that
+characterises a saturation stage), SMPTE intermodulation, latency, compressor static curves, attack and
+release times, RT60, noise floor and aliasing. `measure_tests` validates each measurement on systems with
+known answers (an exact one-pole response to within 1e-7 dB, a computable 2nd harmonic, a known decay).
+`analysis/devices.hpp` lists the library's kernels as bench devices, and `measure_effects_tests` checks each
+against what its settings promise (for example SVF band-pass gain Q at the centre, compressor slope 1/4 above
+threshold, brickwall ceiling and latency, bitcrusher SNR near 6.02 N + 1.76 dB).
+
+```bash
+tonic2_measure --list
+tonic2_measure compressor reverb          # Markdown report for some devices
+tonic2_measure > docs/measurements.md     # the published report: docs/measurements.md
+```
+
+Findings so far: compressor release takes about twice its set time to recover 63 % of the gain change
+(attack matches exactly) and the reverb's broadband RT60 reads about 11 % short of its decay setting; both
+are tracked for the dynamics and time-effects milestone.
+
 ## Sound matching (`include/tonic/analysis/`, `tools/match.cpp`)
 
 Finds parameter values that make a patch sound like a target recording, with no machine-learning

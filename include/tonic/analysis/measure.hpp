@@ -259,9 +259,11 @@ struct Timing {
   double reductionDb = 0;                   // steady gain reduction at the high level
 };
 
-// Gain envelope (output / input level) of a 1 kHz sine stepping lowDb -> highDb -> lowDb.
+// Gain envelope (output / input level) of a 1 kHz sine stepping lowDb -> highDb -> lowDb. `latency` (frames)
+// aligns the output with the input first, so a lookahead device is judged on when its gain changes
+// relative to the audio it acts on (a lookahead limiter's attack then reads as 0: it is done in time).
 inline Timing envelopeTimes(const DeviceFactory& make, double sr, double lowDb = -40.0, double highDb = -6.0,
-                            double holdHigh = 1.0, double holdLow = 1.5, double f = 1000.0) {
+                            double holdHigh = 1.0, double holdLow = 1.5, double f = 1000.0, int latency = 0) {
   const size_t pre = static_cast<size_t>(0.5 * sr), up = static_cast<size_t>(holdHigh * sr), down = static_cast<size_t>(holdLow * sr);
   std::vector<float> in(pre + up + down), lvl(in.size());
   for (size_t i = 0; i < in.size(); ++i) {
@@ -269,7 +271,11 @@ inline Timing envelopeTimes(const DeviceFactory& make, double sr, double lowDb =
     lvl[i] = static_cast<float>(a);
     in[i] = static_cast<float>(a * std::sin(kTwoPiD * f * double(i) / sr));
   }
-  const auto out = runDevice(make, in);
+  auto out = runDevice(make, in);
+  if (latency > 0 && static_cast<size_t>(latency) < out.size()) {  // align: out[i] responds to in[i]
+    out.erase(out.begin(), out.begin() + latency);
+    out.resize(in.size(), out.empty() ? 0.f : out.back());
+  }
   // Gain in dB per cycle: output cycle peak over input amplitude.
   const size_t cyc = static_cast<size_t>(std::lround(sr / f));
   std::vector<double> t, g;

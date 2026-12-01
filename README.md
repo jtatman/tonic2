@@ -172,6 +172,12 @@ float peak = lead.meter->readAndReset();         // any thread
   be a parameter, so serial/parallel morphs crossfade without clicks. Backward routes are rejected.
 - Every setting is a Value, so parameters, macros and modulation all work.
 
+**Latency.** `CompiledGraph::latency()` is the slowest path's total delay in frames (limiter lookahead,
+oversampled ladders, voices report their inner graph's), and `Engine::latency()` returns it for the current
+graph; the plugin reports it to the host on activate (`DISTRHO_PLUGIN_WANT_LATENCY`). `latencyMismatch()`
+flags signals summed into one input whose paths differ in latency (e.g. dry plus oversampled); automatic
+delay compensation of such parallel paths is not implemented.
+
 **Loudness and limiting.** `mix.master()` ends in a BS.1770 / EBU R128 loudness meter: `mix.masterLoudness()`
 gives momentary (400 ms), short-term (3 s) and gated integrated LUFS, plus 300 ms RMS and peak, readable from any
 thread (`dsp::LoudnessMeter`, verified on the EBU Tech 3341 reference signals at 44.1 and 48 kHz). An optional

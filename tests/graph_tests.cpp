@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "tonic/engine/engine.hpp"
+#include "tonic/graph/mixer_nodes.hpp"
 #include "tonic/graph/signal_nodes.hpp"
 
 #include "alloc_tracker.hpp"
@@ -266,9 +267,57 @@ void testRealtimeSafety() {
   check(!e.setGraph(b.compile(44100.0, kMax).graph) && e.hasActiveGraph(), "mismatched graph refused", "ok");
 }
 
+graph::NodeId oversampledLadder(GraphBuilder& b, graph::NodeId in) {
+  auto l = b.add<graph::LadderNode>(1, 1.5, 2);
+  b.connect(in, 0, l, 0);
+  b.connect(constant(b, 1200.f), 0, l, 1);
+  b.connect(constant(b, 0.3f), 0, l, 2);
+  return l;
+}
+graph::NodeId brickwall(GraphBuilder& b, graph::NodeId in, double lookaheadMs) {
+  auto l = b.add<graph::LimiterNode>(1, lookaheadMs);
+  b.connect(in, 0, l, 0);
+  b.connect(constant(b, -1.f), 0, l, 1);
+  b.connect(constant(b, 0.1f), 0, l, 2);
+  return l;
+}
+
+void testLatency() {
+  {  // Chain: oversampled ladder (31 frames at 2x) then a 1.5 ms lookahead limiter (72 - 1 frames).
+    GraphBuilder b;
+    auto o = osc(b, dsp::Waveform::Saw, 110.0);
+    b.setOutput(brickwall(b, oversampledLadder(b, o), 1.5));
+    auto g = b.compile(kSr, kMax).graph;
+    check(g && g->latency() == 31 + 71 && g->latencyMismatch() == 0, "latency adds up along a chain",
+          std::to_string(g ? g->latency() : -1) + " frames");
+    engine::Engine e;
+    e.prepare(kSr, kMax);
+    e.setGraph(std::move(g));
+    check(e.latency() == 102, "engine reports the graph's latency", std::to_string(e.latency()));
+  }
+  {  // Parallel paths: the dry oscillator and an oversampled copy meet at a sum: 31 frames apart.
+    GraphBuilder b;
+    auto o = osc(b, dsp::Waveform::Saw, 110.0);
+    auto sum = b.add<graph::GainNode>(1, 0.5f);
+    b.connect(o, 0, sum, 0);
+    b.connect(oversampledLadder(b, o), 0, sum, 0);
+    b.setOutput(sum);
+    auto g = b.compile(kSr, kMax).graph;
+    check(g && g->latency() == 31 && g->latencyMismatch() == 31, "slowest path sets the latency; misalignment is reported",
+          std::to_string(g->latency()) + " frames, mismatch " + std::to_string(g->latencyMismatch()));
+  }
+  {  // No latency anywhere.
+    GraphBuilder b;
+    b.setOutput(osc(b, dsp::Waveform::Sine, 440.0));
+    auto g = b.compile(kSr, kMax).graph;
+    check(g && g->latency() == 0 && g->latencyMismatch() == 0, "plain graph has no latency", "0");
+  }
+}
+
 }  // namespace
 
 int main() {
+  testLatency();
   testCycleAndValidation();
   testFanOutAndSumming();
   testMonoBroadcastAndPan();

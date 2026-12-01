@@ -97,6 +97,7 @@ class Engine {
   // Control thread. Returns false (and keeps the current graph) if the graph's settings don't match.
   bool setGraph(std::unique_ptr<graph::CompiledGraph> g) {
     if (!g || g->sampleRate() != sampleRate_ || g->maxBlock() != maxBlock_) return false;
+    latency_.store(g->latency(), std::memory_order_relaxed);
     // Anything still pending was never seen by the audio thread, so it can be freed here.
     delete pending_.exchange(g.release(), std::memory_order_acq_rel);
     return true;
@@ -170,6 +171,8 @@ class Engine {
   }
 
   bool hasActiveGraph() const { return active_ != nullptr; }
+  // Any thread: latency in frames of the most recently set graph (CompiledGraph::latency()).
+  int latency() const { return latency_.load(std::memory_order_relaxed); }
   // Control thread: whether a new graph takes over the running state of the one it replaces (phase,
   // filter and delay memory, held voices) so swaps do not click. On by default; off makes every new graph
   // start from silence, as a freshly prepared patch would.
@@ -298,6 +301,7 @@ class Engine {
 
   std::atomic<graph::CompiledGraph*> pending_{nullptr};
   std::atomic<bool> carryState_{true};
+  std::atomic<int> latency_{0};
   graph::CompiledGraph* active_ = nullptr;  // owned by the audio thread
   SpscQueue<graph::CompiledGraph*, 64> retired_;
 };

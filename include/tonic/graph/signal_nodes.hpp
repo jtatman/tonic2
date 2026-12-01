@@ -214,6 +214,12 @@ class LadderNode final : public Node {
   std::vector<dsp::Ladder> f_;
 
  public:
+  // Oversampling filters delay the signal (31 frames at 2x, 46.5 at 4x, rounded).
+  int latency() const override { return f_.empty() ? 0 : static_cast<int>(std::lround(f_[0].latency())); }
+
+ private:
+
+ public:
   void adoptState(const Node& previous) noexcept override {
     const auto& o = static_cast<const LadderNode&>(previous);
     for (size_t c = 0; c < f_.size(); ++c) f_[c].adoptState(o.f_[c]);

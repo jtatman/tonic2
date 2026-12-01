@@ -16,6 +16,7 @@
 
 #include "entry.h"
 #include "events.h"
+#include "ext/latency.h"
 #include "ext/params.h"
 #include "ext/state.h"
 #include "host.h"
@@ -156,6 +157,14 @@ void runProbe(const clap_plugin_t* plugin, const clap_param_info_t& level) {
 
 }  // namespace
 
+// The plugin reports its patch latency (CompiledGraph::latency) through the CLAP latency extension.
+// Neither test patch has lookahead or oversampling, so the expected value is 0.
+void checkLatency(const clap_plugin_t* plugin) {
+  auto* lat = static_cast<const clap_plugin_latency_t*>(plugin->get_extension(plugin, CLAP_EXT_LATENCY));
+  check(lat != nullptr && lat->get(plugin) == 0, "latency extension reports the patch latency",
+        lat ? std::to_string(lat->get(plugin)) + " frames" : "no latency extension");
+}
+
 int main(int argc, char** argv) {
   if (argc < 2) { std::fprintf(stderr, "usage: %s plugin.clap [out.wav]\n", argv[0]); return 2; }
   const char* path = argv[1];
@@ -198,6 +207,7 @@ int main(int argc, char** argv) {
   if (probe) {
     check(haveCutoff, "probe: parameter 'level' exposed", std::to_string(nParams) + " param(s)");
     check(plugin->activate(plugin, 48000.0, 1, 256) && plugin->start_processing(plugin), "activate + start", "48 kHz");
+    checkLatency(plugin);
     runProbe(plugin, cutoff);
     plugin->stop_processing(plugin);
     plugin->deactivate(plugin);
@@ -217,6 +227,7 @@ int main(int argc, char** argv) {
   const double sr = 48000.0;
   const uint32_t block = 256;
   check(plugin->activate(plugin, sr, 1, block) && plugin->start_processing(plugin), "activate + start", "48 kHz");
+  checkLatency(plugin);
 
   const int blocks = static_cast<int>(2.0 * sr / block);
   std::vector<std::vector<float>> out(2, std::vector<float>(static_cast<size_t>(blocks) * block));

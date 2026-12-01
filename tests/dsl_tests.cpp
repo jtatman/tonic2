@@ -345,9 +345,21 @@ void testSwapsCarryState() {
         "tail rms " + fmt(rmsOf(verbCarried, t1, t1 + t2)));
 }
 
+void testVoiceLatency() {
+  dsl::Patch p;
+  auto v = p.voices({4, dsl::VoiceMode::Poly, 1, 0.f}, [](dsl::Patch& q) {
+    q.output(q.saw(q.pitch()) * q.adsr(0.01, 0.1, 0.7, 0.2) >> dsl::ladder(1500.f, 0.4f, 1.5, /*oversample=*/2));
+  });
+  p.output(v >> dsl::pan(0.f) >> dsl::brickwall(-1.f));
+  auto c = p.compile(kSr, kMax);
+  check(c.graph && c.graph->latency() == 31 + 71, "voices report their inner latency (2x ladder) plus a master brickwall",
+        std::to_string(c.graph ? c.graph->latency() : -1) + " frames");
+}
+
 }  // namespace
 
 int main() {
+  testVoiceLatency();
   testSwapsCarryState();
   testArithmetic();
   testMatchesHandBuiltGraph();

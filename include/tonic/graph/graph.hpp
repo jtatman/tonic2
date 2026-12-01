@@ -9,6 +9,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -49,6 +50,14 @@ class CompiledGraph {
   int maxBlock() const { return maxBlock_; }
   int numBuffers() const { return numBuffers_; }
   int numSteps() const { return static_cast<int>(steps_.size()); }
+  // Frames from input (or note) to output along the slowest path: the sum of node latencies (lookahead,
+  // oversampling filters, voices) on the path with the most. Report this to the host.
+  int latency() const { return latency_; }
+  // Largest difference between the latencies of signals summed into one input (a summing point, e.g. a
+  // mixer bus or GainNode with several connections). Nonzero means parallel paths are not time-aligned
+  // (a dry signal mixed with an oversampled copy). Settings on separate ports (cutoff, ceiling) and
+  // products of ports (VCA) are not compared.
+  int latencyMismatch() const { return latencyMismatch_; }
 
   // Audio thread, when this graph replaces `previous`: every node takes over the running state of the
   // node built at the same position (builder order) in `previous`, if both have the same type and channel
@@ -113,6 +122,7 @@ class CompiledGraph {
 
   double sampleRate_ = 0;
   int maxBlock_ = 0, numBuffers_ = 0, numInputChannels_ = 0;
+  int latency_ = 0, latencyMismatch_ = 0;
   std::vector<std::unique_ptr<Node>> nodes_;
   std::vector<float> pool_;   // numBuffers_ * maxBlock_ samples, then one silent buffer
   std::vector<Step> steps_;
@@ -267,6 +277,24 @@ class GraphBuilder {
     }
     g->numInputChannels_ = firstChannel;
     for (auto& node : nodes_) node->prepare(sampleRate, maxBlock);
+    // Latency per node output along the topological order (node latencies are valid after prepare()).
+    {
+      std::vector<int> out(n, 0);
+      for (int v : order) {
+        int arrive = 0;
+        const int ports = static_cast<int>(nodes_[v]->inputChannels().size());
+        for (int p = 0; p < ports; ++p) {
+          int lo = INT32_MAX, hi = 0;
+          for (const Edge& e : edges_)
+            if (e.dst == v && e.dstPort == p && live[e.src]) { lo = std::min(lo, out[e.src]); hi = std::max(hi, out[e.src]); }
+          if (lo == INT32_MAX) continue;
+          arrive = std::max(arrive, hi);
+          g->latencyMismatch_ = std::max(g->latencyMismatch_, hi - lo);
+        }
+        out[v] = arrive + nodes_[v]->latency();
+      }
+      g->latency_ = out[outNode_];
+    }
     g->nodes_ = std::move(nodes_);
     r.graph = std::move(g);
     return r;

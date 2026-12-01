@@ -150,6 +150,9 @@ class VoiceNode final : public Node {
     for (Voice& v : voices_) retune(v);
   }
 
+  // Every voice runs the same graph, so they share its latency.
+  int latency() const override { return voices_.empty() || !voices_[0].graph ? 0 : voices_[0].graph->latency(); }
+
   void retune(Voice& v) const { v.hz = dsp::midiToHz(static_cast<float>(v.semi + v.bend + wheel_ * cfg_.bendRange)) * v.detune; }
 
   float detuneFor(int u) const {

@@ -6,6 +6,8 @@
 // - The patch is compiled in activate() (control thread) at the host's sample rate; the audio thread
 //   only calls Engine::process, which never allocates, locks or throws.
 // - MIDI CC is forwarded as sample-accurate engine CC events (mapped by Layout::ccBindings / MIDI learn).
+// - The patch's latency (lookahead limiters, oversampled filters; CompiledGraph::latency()) is reported to the
+//   host on activate() so it can compensate.
 // - Host automation arrives through setParameterValue() -> Engine::setParam (atomics, smoothed). DPF applies
 //   parameter changes at the start of the host block (it does not split blocks at automation points), so
 //   automation is block-accurate; MIDI CC stays sample-accurate.
@@ -102,7 +104,12 @@ class TonicDpfPlugin : public Plugin {
     auto compiled = patch.compile(getSampleRate(), kMaxBlock);
     engine_.collectGarbage();
     engine_.prepare(getSampleRate(), kMaxBlock, compiled.layout);
-    if (compiled.graph) engine_.setGraph(std::move(compiled.graph));
+    if (compiled.graph) {
+#if DISTRHO_PLUGIN_WANT_LATENCY
+      setLatency(static_cast<uint32_t>(std::max(0, compiled.graph->latency())));
+#endif
+      engine_.setGraph(std::move(compiled.graph));
+    }
     for (size_t i = 0; i < values_.size(); ++i) engine_.setParam(static_cast<int>(i), values_[i]);
     for (int cc = 0; cc < 128; ++cc) engine_.mapCc(cc, ccCache_[static_cast<size_t>(cc)].load());  // restored or learned bindings
     active_ = true;

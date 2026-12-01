@@ -9,6 +9,7 @@
 #include "tonic/graph/signal_nodes.hpp"
 #include "tonic/render/offline.hpp"
 #include "tonic/engine/preset.hpp"
+#include "tonic/version.hpp"
 #include "tonic/render/wav.hpp"
 
 using namespace tonic;
@@ -250,6 +251,13 @@ void testNoAllocations() {
   check(g_audioAllocs == 0, "no allocation with events, macros and UI params", std::to_string(g_audioAllocs.load()) + " allocs");
 }
 
+void testVersion() {
+#ifdef TONIC2_CMAKE_VERSION
+  check(std::string(tonic::kVersionString) == TONIC2_CMAKE_VERSION, "version.hpp matches CMake project VERSION",
+        std::string(tonic::kVersionString) + " vs " + TONIC2_CMAKE_VERSION);
+#endif
+}
+
 void testPresets() {
   engine::Layout L;
   L.add("cutoff", 80.f, 12000.f, 600.f);
@@ -283,6 +291,7 @@ void testPresets() {
 }  // namespace
 
 int main() {
+  testVersion();
   testPresets();
   testParamEventsSampleAccurate();
   testSmoothingAndUi();

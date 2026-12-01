@@ -9,7 +9,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Static MSVC runtime: plugins and tools load without the VC++ redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-# Header-only for now (M1 = DSP kernels).
+# Header-only library: include/tonic/ (version in include/tonic/version.hpp, kept equal to VERSION above).
 add_library(tonic2 INTERFACE)
 add_library(tonic2::tonic2 ALIAS tonic2)
 target_include_directories(tonic2 INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
@@ -39,6 +39,7 @@ if(TONIC2_BUILD_TESTS)
   target_link_libraries(tonic2_engine_tests PRIVATE tonic2)
   target_compile_options(tonic2_engine_tests PRIVATE ${TONIC2_WARN})
   add_test(NAME engine_tests COMMAND tonic2_engine_tests)
+  target_compile_definitions(tonic2_engine_tests PRIVATE TONIC2_CMAKE_VERSION="${PROJECT_VERSION}")
 
   add_executable(tonic2_dsl_tests tests/dsl_tests.cpp)
   target_link_libraries(tonic2_dsl_tests PRIVATE tonic2)

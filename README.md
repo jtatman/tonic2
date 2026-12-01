@@ -12,8 +12,10 @@ p.output(osc * env * 0.35f >> dsl::ladder(cutoff + env * 2500.f, 0.3f) >> dsl::p
 auto c = p.compile(48000, 512);   // c.graph, c.layout, c.error
 ```
 
-**Status: M7 (plugins).** Phase 1 complete: DSP, graph, engine, params/macros, patching syntax, voices,
-mixer, and a DPF plugin adapter; see the [design document](https://github.com/jtatman/Tonic/blob/phase1-design/docs/phase1-core-design.md).
+**Status: v0.1.0.** DSP kernels, graph and engine (lock-free, click-free graph swaps), parameters and macros,
+patching syntax, voices, mixer with loudness metering and a brickwall master limiter, presets, a DPF plugin
+adapter (VST3 / CLAP / LV2) and a standalone player. See the [API overview](docs/api.md), the
+[changelog](CHANGELOG.md) and the [design document](https://github.com/jtatman/Tonic/blob/phase1-design/docs/phase1-core-design.md).
 
 For where machine learning could plug in (sound matching, text-to-patch, neural nodes), see the
 [AI synthesis survey](docs/ai-synthesis-survey.md).
@@ -34,6 +36,8 @@ Where the project goes next, with needs, wants and milestones: [roadmap](docs/ro
 | `delay.hpp` | Fractional delay line (cubic), stereo feedback delay with ping-pong, bitcrusher |
 | `reverb.hpp` | 8-line FDN reverb (Hadamard feedback, RT60 decay, damping, size) |
 | `dynamics.hpp` | Compressor / limiter (peak-envelope detector, soft knee, attack/release, sidechain) |
+| `limiter.hpp` | Lookahead brickwall limiter (output never exceeds the ceiling; reports its latency) |
+| `loudness.hpp` | BS.1770 / EBU R128 loudness: K-weighting, momentary, short-term, gated integrated LUFS, RMS, peak |
 | `math.hpp` | Helpers (Pade tanh, dB, MIDI to Hz, TPT gain) |
 
 Kernel rules: plain structs, no virtual functions, no allocation after `prepare()`, no global state,
@@ -56,10 +60,12 @@ smoother response, block-size independence, stability) and compare against golde
 ```cpp
 using namespace tonic;
 graph::GraphBuilder b;
-auto osc = b.add<graph::OscillatorNode>(dsp::Waveform::Saw, 110.0);
-auto lad = b.add<graph::LadderNode>(1, 1200.0, 0.5, 1.5);
+auto k   = [&](float v) { return b.add<graph::ConstantNode>(v); };  // settings are signals on input ports
+auto osc = b.add<graph::OscillatorNode>(dsp::Waveform::Saw);        // in: 0 = frequency (Hz), 1 = pulse width
+auto lad = b.add<graph::LadderNode>(1, 1.5);                        // 1 channel, drive 1.5; in: signal, cutoff, resonance
 auto pan = b.add<graph::PanNode>(0.3f);
-b.connect(osc, 0, lad, 0);
+b.connect(k(110.f), 0, osc, 0);  b.connect(k(0.5f), 0, osc, 1);
+b.connect(osc, 0, lad, 0);       b.connect(k(1200.f), 0, lad, 1);  b.connect(k(0.5f), 0, lad, 2);
 b.connect(lad, 0, pan, 0);
 b.setOutput(pan);
 auto result = b.compile(48000.0, 512);     // control thread; result.error explains failures

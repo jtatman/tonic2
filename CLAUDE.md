@@ -81,6 +81,8 @@ Windows (this machine, Visual Studio 2022): `tools/build_windows.ps1` builds eve
 `tools/host_render.ps1` renders a song through the VST3 with the songengine Go VST3 host
 (`C:/Users/stora/Downloads/VSTHostSynthesizerEngine`, override with `TONIC2_SONGENGINE`). Reaper is not
 used anywhere; use the songengine host for VST3 checks.
+macOS/Linux: `tools/host_render.sh -p tonic2_poly.vst3 -e songengine-darwin-amd64` (same checks; the
+CI macOS plugins are universal arm64 + x86_64, so the artifact runs on the Intel Mac `osx`).
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && ctest --test-dir build --output-on-failure

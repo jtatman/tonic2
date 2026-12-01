@@ -8,12 +8,14 @@
 #include <string>
 #include <vector>
 
+#include "../dsp/analog_filters.hpp"
 #include "../dsp/delay.hpp"
 #include "../dsp/dynamics.hpp"
 #include "../dsp/filters.hpp"
 #include "../dsp/limiter.hpp"
 #include "../dsp/oversampling.hpp"
 #include "../dsp/reverb.hpp"
+#include "../dsp/saturation.hpp"
 #include "measure.hpp"
 
 namespace tonic::analysis {
@@ -83,6 +85,86 @@ inline std::vector<BenchDevice> standardDevices(double sr) {
     d.push_back({"ladder-driven", "ladder, 8 kHz (open), drive 4, no oversampling", DeviceKind::Saturation, ladder(8000, 0.0, 4.0, 1)});
     d.push_back({"ladder-driven-4x", "ladder, 8 kHz (open), drive 4, 4x oversampling", DeviceKind::Saturation,
                  ladder(8000, 0.0, 4.0, 4), os4});
+  }
+
+  // M10 character blocks: analog-model filters, ADAA saturation, transformer, tape.
+  auto diode = [sr](double hz, double res) -> DeviceFactory {
+    return [sr, hz, res] {
+      auto f = std::make_shared<dsp::DiodeLadder>();
+      f->prepare(sr);
+      f->setCutoff(hz);
+      f->setResonance(res);
+      return Processor([f](float x) { return f->process(x); });
+    };
+  };
+  d.push_back({"diode-ladder", "diode ladder, cutoff (resonant frequency) 1 kHz, resonance 0 (open-loop -3 dB at 99 Hz)", DeviceKind::Filter,
+               diode(1000, 0.0)});
+  d.push_back({"diode-ladder-resonant", "diode ladder, 1 kHz, resonance 0.9", DeviceKind::Filter, diode(1000, 0.9)});
+  auto sk = [sr](double hz, double res) -> DeviceFactory {
+    return [sr, hz, res] {
+      auto f = std::make_shared<dsp::SallenKey>();
+      f->prepare(sr);
+      f->setCutoff(hz);
+      f->setResonance(res);
+      return Processor([f](float x) { return f->process(x); });
+    };
+  };
+  d.push_back({"sallen-key", "OTA Sallen-Key low-pass, 1 kHz, resonance 0 (Q 0.5)", DeviceKind::Filter, sk(1000, 0.0)});
+  d.push_back({"sallen-key-resonant", "OTA Sallen-Key low-pass, 1 kHz, resonance 0.8 (Q 2.5)", DeviceKind::Filter, sk(1000, 0.8)});
+  d.push_back({"passive-eq", "passive program EQ: 60 Hz +10 / -6 dB, 8 kHz bell +6 dB Q 1, 16 kHz shelf -4 dB", DeviceKind::Filter, [sr] {
+                 auto e = std::make_shared<dsp::PassiveEq>();
+                 e->prepare(sr);
+                 e->setLow(60, 10, 6);
+                 e->setHighBoost(8000, 6, 1.0);
+                 e->setHighAtten(16000, 4);
+                 return Processor([e](float x) { return e->process(x); });
+               }});
+
+  auto sat = [sr](dsp::SaturationCurve c, double drive, double asym, bool adaa, int os) -> DeviceFactory {
+    return [sr, c, drive, asym, adaa, os] {
+      auto s = std::make_shared<dsp::Saturator>();
+      s->prepare(sr);
+      s->setCurve(c);
+      if (asym != 0.0) s->setAsymmetry(asym);
+      s->setDrive(drive);
+      s->setAntialias(adaa);
+      s->setOversampling(os);
+      return Processor([s](float x) { return s->process(x); });
+    };
+  };
+  using SC = dsp::SaturationCurve;
+  {
+    dsp::Saturator probe;
+    probe.prepare(sr);
+    probe.setOversampling(2);
+    const int lat2 = static_cast<int>(std::lround(probe.latency()));
+    d.push_back({"sat-tanh-plain", "tanh waveshaper, drive 4, no antialiasing", DeviceKind::Saturation, sat(SC::Tanh, 4, 0, false, 1)});
+    d.push_back({"sat-tanh", "tanh waveshaper, drive 4, ADAA", DeviceKind::Saturation, sat(SC::Tanh, 4, 0, true, 1)});
+    d.push_back({"sat-tanh-2x", "tanh waveshaper, drive 4, ADAA at 2x oversampling", DeviceKind::Saturation, sat(SC::Tanh, 4, 0, true, 2), lat2});
+    d.push_back({"sat-hardclip-plain", "hard clipper, drive 4, no antialiasing", DeviceKind::Saturation, sat(SC::HardClip, 4, 0, false, 1)});
+    d.push_back({"sat-hardclip", "hard clipper, drive 4, ADAA", DeviceKind::Saturation, sat(SC::HardClip, 4, 0, true, 1)});
+    d.push_back({"sat-diode", "diode (asymmetric exponential) clipper, drive 2, negative side k 2, ADAA", DeviceKind::Saturation,
+                 sat(SC::Diode, 2, 2.0, true, 1)});
+    d.push_back({"sat-triode", "triode (bias-shifted tanh), drive 2, bias 0.5, ADAA", DeviceKind::Saturation, sat(SC::Triode, 2, 0.5, true, 1)});
+  }
+  d.push_back({"transformer", "transformer core saturation, core corner 40 Hz, drive 4", DeviceKind::Saturation, [sr] {
+                 auto t = std::make_shared<dsp::Transformer>();
+                 t->prepare(sr);
+                 t->setCoreCorner(40);
+                 t->setDrive(4);
+                 return Processor([t](float x) { return t->process(x); });
+               }});
+  {
+    dsp::TapeStage probe;
+    probe.prepare(sr);
+    d.push_back({"tape", "tape stage: +12 dB emphasis at 3 kHz, tanh drive 3 with ADAA at 2x, de-emphasis", DeviceKind::Saturation,
+                 [sr] {
+                   auto t = std::make_shared<dsp::TapeStage>();
+                   t->prepare(sr);
+                   t->setDrive(3);
+                   return Processor([t](float x) { return t->process(x); });
+                 },
+                 static_cast<int>(std::lround(probe.latency()))});
   }
 
   auto comp = [sr](float thr, float ratio, float knee, float att, float rel) -> DeviceFactory {

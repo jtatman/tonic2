@@ -180,6 +180,345 @@ Aliasing, 5 kHz at 0 dBFS: -68.3 dB. SMPTE IMD at -6 dBFS: 60.5 %.
 
 Latency (impulse peak): 49 frames (kernel reports 47). Noise floor (silence in): -300.0 dBFS.
 
+## diode-ladder
+
+diode ladder, cutoff (resonant frequency) 1 kHz, resonance 0 (open-loop -3 dB at 99 Hz) (filter).
+
+Gain (dB) at -24.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| -0.42 | -1.47 | -4.16 | -9.01 | -15.79 | -25.30 | -39.06 | -58.04 | -82.52 | -120.04 |
+
+Peak -0.18 dB at 20.0 Hz. -3 dB (from 20 Hz) at 102.8 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Distortion, 50.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -24.0 | 0.0203 | 0.0203 | -240.0 | -73.9 | -201.2 |
+| -6.0 | 1.21 | 1.21 | -240.0 | -38.4 | -254.1 |
+
+Noise floor (silence in): -300.0 dBFS.
+
+## diode-ladder-resonant
+
+diode ladder, 1 kHz, resonance 0.9 (filter).
+
+Gain (dB) at -24.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| -24.88 | -24.85 | -24.75 | -24.33 | -22.35 | -8.92 | -38.19 | -58.09 | -82.53 | -120.31 |
+
+Peak -6.15 dB at 958.9 Hz. -3 dB (from 20 Hz) at 1421.6 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Distortion, 959.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -24.0 | 0.161 | 0.164 | -84.9 | -55.9 | -21.8 |
+| -6.0 | 0.765 | 0.772 | -82.7 | -42.3 | -33.2 |
+
+Noise floor (silence in): -300.0 dBFS.
+
+## sallen-key
+
+OTA Sallen-Key low-pass, 1 kHz, resonance 0 (Q 0.5) (filter).
+
+Gain (dB) at -24.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| -0.01 | -0.03 | -0.13 | -0.53 | -1.94 | -6.02 | -14.04 | -24.97 | -37.91 | -56.92 |
+
+Peak -0.00 dB at 20.0 Hz. -3 dB (from 20 Hz) at 643.1 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Distortion, 50.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -24.0 | 3.59e-07 | 2.31e-06 | -240.0 | -173.9 | -107.1 |
+| -6.0 | 3.54e-07 | 1.99e-06 | -240.0 | -173.5 | -125.0 |
+
+Noise floor (silence in): -300.0 dBFS.
+
+## sallen-key-resonant
+
+OTA Sallen-Key low-pass, 1 kHz, resonance 0.8 (Q 2.5) (filter).
+
+Gain (dB) at -24.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| 0.01 | 0.03 | 0.13 | 0.51 | 2.20 | 7.46 | -9.93 | -23.97 | -37.70 | -56.90 |
+
+Peak 7.73 dB at 958.9 Hz. -3 dB (from 20 Hz) at 1505.5 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Distortion, 959.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -24.0 | 0.0842 | 0.0835 | -88.5 | -61.6 | -19.8 |
+| -6.0 | 1.14 | 1.14 | -90.3 | -38.9 | -44.3 |
+
+Noise floor (silence in): -300.0 dBFS.
+
+## passive-eq
+
+passive program EQ: 60 Hz +10 / -6 dB, 8 kHz bell +6 dB Q 1, 16 kHz shelf -4 dB (filter).
+
+Gain (dB) at -24.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| 5.40 | 0.40 | -2.61 | -0.93 | -0.22 | 0.10 | 0.63 | 2.42 | 5.72 | -0.20 |
+
+Peak 5.72 dB at 7671.3 Hz. -3 dB (from 20 Hz) at 56.5 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Distortion, 2000.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -24.0 | 2.03e-06 | 2.19e-06 | -240.0 | -160.6 | -122.8 |
+| -6.0 | 5.22e-06 | 5.23e-06 | -240.0 | -149.8 | -148.7 |
+
+Noise floor (silence in): -300.0 dBFS.
+
+## sat-tanh-plain
+
+tanh waveshaper, drive 4, no antialiasing (saturation).
+
+Gain (dB) at -24.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| -0.25 | -0.16 | -0.14 | -0.14 | -0.14 | -0.14 | -0.14 | -0.14 | -0.14 | -0.14 |
+
+Peak -0.14 dB at 11494.0 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Distortion, 1000.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -36.0 | 0.0335 | 0.0335 | -165.0 | -69.5 | -93.4 |
+| -24.0 | 0.523 | 0.523 | -164.1 | -45.6 | -116.6 |
+| -12.0 | 6.76 | 6.76 | -164.7 | -23.4 | -139.0 |
+| -6.0 | 17.4 | 17.4 | -164.0 | -15.4 | -146.6 |
+| 0.0 | 30 | 30.1 | -164.1 | -11.3 | -151.9 |
+
+Aliasing, 5 kHz at 0 dBFS: -18.2 dB. SMPTE IMD at -6 dBFS: 61.2 %.
+
+Noise floor (silence in): -300.0 dBFS.
+
+## sat-tanh
+
+tanh waveshaper, drive 4, ADAA (saturation).
+
+Gain (dB) at -24.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| -0.25 | -0.16 | -0.14 | -0.14 | -0.14 | -0.15 | -0.21 | -0.43 | -1.37 | -6.11 |
+
+Peak -0.14 dB at 285.1 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Distortion, 1000.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -36.0 | 0.0332 | 0.0332 | -163.5 | -69.6 | -92.6 |
+| -24.0 | 0.518 | 0.518 | -163.2 | -45.7 | -116.1 |
+| -12.0 | 6.7 | 6.7 | -165.3 | -23.5 | -138.8 |
+| -6.0 | 17.2 | 17.2 | -163.7 | -15.5 | -146.7 |
+| 0.0 | 29.8 | 29.8 | -163.4 | -11.4 | -151.0 |
+
+Aliasing, 5 kHz at 0 dBFS: -23.6 dB. SMPTE IMD at -6 dBFS: 61.7 %.
+
+Noise floor (silence in): -300.0 dBFS.
+
+## sat-tanh-2x
+
+tanh waveshaper, drive 4, ADAA at 2x oversampling (saturation).
+
+Gain (dB) at -24.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| -0.25 | -0.16 | -0.14 | -0.14 | -0.14 | -0.14 | -0.15 | -0.21 | -0.43 | -1.37 |
+
+Peak -0.14 dB at 427.1 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Distortion, 1000.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -36.0 | 0.0334 | 0.0334 | -163.7 | -69.5 | -92.6 |
+| -24.0 | 0.521 | 0.521 | -165.2 | -45.7 | -117.3 |
+| -12.0 | 6.74 | 6.74 | -164.9 | -23.5 | -139.4 |
+| -6.0 | 17.4 | 17.4 | -163.5 | -15.4 | -146.8 |
+| 0.0 | 30 | 30 | -163.0 | -11.3 | -150.5 |
+
+Aliasing, 5 kHz at 0 dBFS: -32.7 dB. SMPTE IMD at -6 dBFS: 61.3 %.
+
+Latency (impulse peak): 31 frames (kernel reports 31). Noise floor (silence in): -300.0 dBFS.
+
+## sat-hardclip-plain
+
+hard clipper, drive 4, no antialiasing (saturation).
+
+Gain (dB) at -24.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| -0.11 | -0.03 | -0.01 | -0.00 | -0.00 | -0.00 | -0.00 | -0.00 | -0.00 | -0.00 |
+
+Peak -0.00 dB at 18245.6 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Distortion, 1000.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -36.0 | 1.43e-06 | 0.000287 | -164.1 | -160.8 | -3.6 |
+| -24.0 | 1.49e-06 | 0.000287 | -163.9 | -163.9 | -4.1 |
+| -12.0 | 0.0789 | 0.131 | -164.2 | -68.1 | -100.3 |
+| -6.0 | 23.6 | 23.7 | -162.1 | -12.8 | -148.3 |
+| 0.0 | 35.8 | 35.9 | -162.1 | -10.2 | -151.3 |
+
+Aliasing, 5 kHz at 0 dBFS: -15.5 dB. SMPTE IMD at -6 dBFS: 97.2 %.
+
+Noise floor (silence in): -300.0 dBFS.
+
+## sat-hardclip
+
+hard clipper, drive 4, ADAA (saturation).
+
+Gain (dB) at -24.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| -0.11 | -0.03 | -0.01 | -0.00 | -0.01 | -0.02 | -0.07 | -0.30 | -1.25 | -6.04 |
+
+Peak -0.00 dB at 285.1 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Distortion, 1000.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -36.0 | 1.41e-06 | 0.000288 | -164.2 | -160.2 | -3.7 |
+| -24.0 | 1.62e-06 | 0.000288 | -164.0 | -161.8 | -5.5 |
+| -12.0 | 0.04 | 0.0489 | -164.0 | -73.4 | -94.4 |
+| -6.0 | 23.1 | 23.1 | -163.3 | -12.9 | -148.9 |
+| 0.0 | 34.9 | 35 | -162.4 | -10.3 | -151.6 |
+
+Aliasing, 5 kHz at 0 dBFS: -20.9 dB. SMPTE IMD at -6 dBFS: 98.2 %.
+
+Noise floor (silence in): -300.0 dBFS.
+
+## sat-diode
+
+diode (asymmetric exponential) clipper, drive 2, negative side k 2, ADAA (saturation).
+
+Gain (dB) at -24.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| -0.45 | -0.37 | -0.35 | -0.35 | -0.35 | -0.36 | -0.42 | -0.64 | -1.57 | -6.28 |
+
+Peak -0.35 dB at 285.1 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Distortion, 1000.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -36.0 | 0.282 | 0.282 | -54.1 | -54.0 | -0.3 |
+| -24.0 | 1.11 | 1.11 | -42.3 | -42.1 | -0.3 |
+| -12.0 | 4.19 | 4.19 | -30.9 | -30.4 | -0.7 |
+| -6.0 | 7.81 | 7.81 | -25.8 | -24.8 | -1.2 |
+| 0.0 | 13.6 | 13.6 | -21.7 | -19.6 | -2.3 |
+
+Aliasing, 5 kHz at 0 dBFS: -36.4 dB. SMPTE IMD at -6 dBFS: 21.6 %.
+
+Noise floor (silence in): -300.0 dBFS.
+
+## sat-triode
+
+triode (bias-shifted tanh), drive 2, bias 0.5, ADAA (saturation).
+
+Gain (dB) at -24.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| -0.12 | -0.04 | -0.02 | -0.02 | -0.02 | -0.03 | -0.09 | -0.31 | -1.26 | -6.04 |
+
+Peak -0.02 dB at 285.1 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Distortion, 1000.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -36.0 | 0.73 | 0.73 | -42.7 | -90.5 | 47.8 |
+| -24.0 | 2.89 | 2.89 | -30.8 | -66.4 | 35.7 |
+| -12.0 | 10.6 | 10.6 | -19.5 | -41.7 | 22.2 |
+| -6.0 | 17.3 | 17.3 | -15.5 | -28.8 | 13.3 |
+| 0.0 | 23.1 | 23.1 | -15.0 | -17.7 | 3.2 |
+
+Aliasing, 5 kHz at 0 dBFS: -39.1 dB. SMPTE IMD at -6 dBFS: 40.7 %.
+
+Noise floor (silence in): -300.0 dBFS.
+
+## transformer
+
+transformer core saturation, core corner 40 Hz, drive 4 (saturation).
+
+Gain (dB) at -24.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| -0.05 | -0.01 | -0.00 | -0.00 | -0.00 | -0.00 | -0.00 | -0.00 | -0.00 | -0.00 |
+
+Peak 0.00 dB at 3620.4 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Distortion, 1000.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -36.0 | 3.1e-06 | 4.16e-06 | -240.0 | -150.6 | -113.8 |
+| -24.0 | 3.42e-05 | 3.43e-05 | -240.0 | -129.3 | -146.7 |
+| -12.0 | 0.000534 | 0.000534 | -240.0 | -105.4 | -182.6 |
+| -6.0 | 0.00212 | 0.00212 | -240.0 | -93.5 | -200.5 |
+| 0.0 | 0.00837 | 0.00837 | -240.0 | -81.5 | -218.3 |
+
+Aliasing, 5 kHz at 0 dBFS: -151.0 dB. SMPTE IMD at -6 dBFS: 0.0945 %.
+
+Noise floor (silence in): -300.0 dBFS.
+
+## tape
+
+tape stage: +12 dB emphasis at 3 kHz, tanh drive 3 with ADAA at 2x, de-emphasis (saturation).
+
+Gain (dB) at -24.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| -0.19 | -0.10 | -0.09 | -0.09 | -0.11 | -0.19 | -0.43 | -0.83 | -1.27 | -2.18 |
+
+Peak -0.08 dB at 169.5 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Distortion, 1000.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -36.0 | 0.0249 | 0.0249 | -162.9 | -72.1 | -90.0 |
+| -24.0 | 0.386 | 0.386 | -163.9 | -48.3 | -113.7 |
+| -12.0 | 4.68 | 4.68 | -166.2 | -26.6 | -136.2 |
+| -6.0 | 10.9 | 10.9 | -164.7 | -19.5 | -143.1 |
+| 0.0 | 16.9 | 16.9 | -163.0 | -16.2 | -146.0 |
+
+Aliasing, 5 kHz at 0 dBFS: -29.6 dB. SMPTE IMD at -6 dBFS: 25.5 %.
+
+Latency (impulse peak): 31 frames (kernel reports 31). Noise floor (silence in): -300.0 dBFS.
+
 ## compressor
 
 compressor, -20 dB threshold, 4:1, hard knee, 5 ms / 100 ms (dynamics).

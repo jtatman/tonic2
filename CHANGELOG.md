@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### M10 Character I: nonlinear stages and analog filters
+- `dsp/saturation.hpp`: first-order ADAA waveshaping (`AdaaShaper`) over four curves with closed-form
+  antiderivatives (tanh, hard clip, asymmetric diode, bias-shifted triode); `Saturator` stage (drive, ADAA on/off,
+  1x/2x/4x oversampling, DC blocker, reported latency); `Transformer` (flux-dependent core saturation, low
+  frequencies first); `TapeStage` (exactly inverse emphasis pair around ADAA tanh). `ShelfFirstOrder` in filters.hpp.
+- `dsp/analog_filters.hpp`: `ZdfNetwork` (trapezoidal zero-delay-feedback solve of any linear N-integrator
+  network with one feedback path); `DiodeLadder` (1/(p^4+7p^3+15p^2+10p+1), self-oscillation at k = 901/49,
+  cutoff on the resonant frequency); `SallenKey` (OTA two-pole with limited feedback, bounded self-oscillation);
+  `PassiveEq` (program-EQ boost/cut network, bell, high shelf).
+- 14 new bench devices; `character_tests` checks every block against its stated maths; reference renders
+  `saturator_triode_saw`, `diode_ladder_sweep`, `sallen_key_sweep`, `tape_saw`.
+
 ## 0.1.0 (2026-12-01)
 
 First tagged release: the Phase 1 core (milestones M1-M7) plus milestone M8, "Core 0.1".

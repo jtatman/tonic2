@@ -6,10 +6,12 @@
 #include <string>
 #include <vector>
 
+#include "tonic/dsp/analog_filters.hpp"
 #include "tonic/dsp/envelope.hpp"
 #include "tonic/dsp/filters.hpp"
 #include "tonic/dsp/noise.hpp"
 #include "tonic/dsp/oscillator.hpp"
+#include "tonic/dsp/saturation.hpp"
 
 namespace renders {
 
@@ -71,6 +73,46 @@ inline std::vector<float> adsr() {
   return out;
 }
 
+// M10 character blocks on a saw, each with a parameter swept so the render covers its range.
+inline std::vector<float> sawThrough(double hz, const std::function<float(float, double)>& fx) {
+  Oscillator o;
+  o.prepare(kRate);
+  o.setWaveform(Waveform::Saw);
+  o.setFrequency(hz);
+  std::vector<float> out(kFrames);
+  for (int i = 0; i < kFrames; ++i) out[i] = fx(o.process(), i / double(kFrames));
+  return out;
+}
+
+inline std::vector<float> triodeSaw() {
+  Saturator s;
+  s.prepare(kRate);
+  s.setCurve(SaturationCurve::Triode);
+  s.setOversampling(2);
+  return sawThrough(110.0, [&](float x, double t) { s.setDrive(1.0 + 7.0 * t); return s.process(0.8f * x); });
+}
+
+inline std::vector<float> diodeLadderSweep() {
+  DiodeLadder f;
+  f.prepare(kRate);
+  f.setResonance(0.85);
+  f.setDrive(2.0);
+  return sawThrough(55.0, [&](float x, double t) { f.setCutoff(200.0 * std::pow(15.0, t)); return f.process(x); });
+}
+
+inline std::vector<float> sallenKeySweep() {
+  SallenKey f;
+  f.prepare(kRate);
+  f.setResonance(0.9);
+  return sawThrough(110.0, [&](float x, double t) { f.setCutoff(300.0 * std::pow(10.0, t)); return f.process(0.5f * x); });
+}
+
+inline std::vector<float> tapeSaw() {
+  TapeStage s;
+  s.prepare(kRate);
+  return sawThrough(220.0, [&](float x, double t) { s.setDrive(1.0 + 5.0 * t); return s.process(0.7f * x); });
+}
+
 // shiftTolerant: threshold-driven stage changes may land one sample earlier/later across math
 // libraries (last-bit exp/log differences), so each sample may match its neighbour in the reference.
 struct Named { std::string name; std::function<std::vector<float>()> fn; bool shiftTolerant = false; };
@@ -84,6 +126,10 @@ inline std::vector<Named> all() {
       {"svf_lp_sweep_q4", svfSweep},
       {"ladder_resonant_saw", ladderResonant},
       {"adsr_basic", adsr, true},
+      {"saturator_triode_saw", triodeSaw},
+      {"diode_ladder_sweep", diodeLadderSweep},
+      {"sallen_key_sweep", sallenKeySweep},
+      {"tape_saw", tapeSaw},
   };
 }
 

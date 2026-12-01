@@ -106,4 +106,36 @@ struct Ladder {
   }
 };
 
+// First-order shelf (TPT one-pole), high or low: H = 1 + (G - 1) * HP (or LP). setInverse makes the exact
+// digital inverse of the same shelf (corner f / G, gain 1 / G on the same bilinear map), used to undo an
+// emphasis.
+struct ShelfFirstOrder {
+  void prepare(double sampleRate) { sampleRate_ = sampleRate; update(); }
+  void reset() { s_ = 0.0; }
+  void set(bool high, double hz, double gainDb, bool inverse = false) {
+    high_ = high; hz_ = hz; gainDb_ = gainDb; inverse_ = inverse; update();
+  }
+  double process(double x) {
+    const double v = (x - s_) * G_;
+    const double lp = v + s_;
+    s_ = lp + v;
+    return x + (gain_ - 1.0) * (high_ ? x - lp : lp);
+  }
+  void adoptState(const ShelfFirstOrder& o) { s_ = o.s_; }
+
+ private:
+  void update() {
+    const double gl = std::pow(10.0, gainDb_ / 20.0);
+    double g = tptGain(hz_, sampleRate_);
+    gain_ = gl;
+    if (inverse_) {
+      gain_ = 1.0 / gl;
+      g = high_ ? g / gl : g * gl;  // inverse of (G s + w)/(s + w) is (s + w)/(G s + w): corner w / G
+    }
+    G_ = g / (1.0 + g);
+  }
+  double sampleRate_ = 48000.0, hz_ = 1000.0, gainDb_ = 0.0, gain_ = 1.0, G_ = 0.0, s_ = 0.0;
+  bool high_ = true, inverse_ = false;
+};
+
 }  // namespace tonic::dsp

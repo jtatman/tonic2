@@ -240,6 +240,18 @@ in the host test). When the UI runs in the plugin's process it shows learned bin
   `build-win/.../tonic2_uishot.exe build-win/bin/tonic2_poly-vst2.dll out.bmp` (`TONIC2_UI_PAGE=detail` for
   the detail page).
 
+## Presets (`include/tonic/engine/preset.hpp`)
+
+A preset is parameter values by name, as JSON: `{"name": "Warm pad", "params": {"cutoff": 900, "level": -6}}`.
+The same shape `tonic2_match --json` and the patch agent write, so their results load directly; other keys
+are ignored. Values are clamped to each parameter's range, parameters a preset leaves out keep their
+defaults, and names the patch does not have are reported rather than fatal.
+
+- Plugin: **SAVE** / **LOAD** in the header. Loading applies each value as an ordinary parameter edit, so
+  the host records it (and can undo it) like any knob move.
+- `tonic2_render <demo> out.wav --preset pad.json [--set cutoff=1200]` (`--set` overrides the preset).
+- `tonic2_play --demo poly --preset pad.json`.
+
 ## Standalone player (`adapters/standalone/play.cpp`)
 
 Play any demo patch on an audio device with live MIDI input, no plugin host needed:

@@ -1,9 +1,11 @@
 // Renders a demo synth (examples/demo_synths.hpp) with its event script to a WAV file.
 //
-//   tonic2_render <demo> out.wav [--set "name=value,..."] [--seconds S] [--features]
+//   tonic2_render <demo> out.wav [--preset FILE.json] [--set "name=value,..."] [--seconds S] [--features]
 //   tonic2_render --layout <demo>
 //
-// --set     starts the named parameters at the given values (the script's own changes to them are dropped)
+// --preset  starts every parameter at the preset's value ({"params": {...}}, e.g. tonic2_match --json output)
+// --set     starts the named parameters at the given values (overrides the preset; the script's own changes
+//           to set parameters are dropped)
 // --features prints one JSON object with audio descriptors instead of the summary line
 // --layout  prints the demo's description and parameters (ranges, units, macros) as JSON
 // These three are the interface the text-to-patch agent (tools/patch_agent) drives.
@@ -11,6 +13,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -18,6 +22,7 @@
 #include "demo_synths.hpp"
 #include "tonic/analysis/features.hpp"
 #include "tonic/analysis/match.hpp"
+#include "tonic/engine/preset.hpp"
 #include "tonic/render/wav.hpp"
 
 using namespace tonic;
@@ -34,7 +39,7 @@ std::string jsonString(const std::string& s) {
 }
 
 int usage(const char* argv0) {
-  std::fprintf(stderr, "usage: %s <demo> out.wav [--set \"name=value,...\"] [--seconds S] [--features]\n       %s --layout <demo>\ndemos:",
+  std::fprintf(stderr, "usage: %s <demo> out.wav [--preset FILE.json] [--set \"name=value,...\"] [--seconds S] [--features]\n       %s --layout <demo>\ndemos:",
                argv0, argv0);
   for (const auto& d : demos::all()) std::fprintf(stderr, " %s", d.name.c_str());
   std::fprintf(stderr, "\n");
@@ -63,7 +68,7 @@ void printLayout(const demos::Demo& demo, const engine::Layout& layout) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string demoName, outPath, setArg;
+  std::string demoName, outPath, setArg, presetPath;
   bool layoutOnly = false, features = false;
   double seconds = 0.0;
   for (int i = 1; i < argc; ++i) {
@@ -71,6 +76,7 @@ int main(int argc, char** argv) {
     auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
     if (a == "--layout") { layoutOnly = true; demoName = next(); }
     else if (a == "--set") setArg = next();
+    else if (a == "--preset") presetPath = next();
     else if (a == "--seconds") seconds = std::atof(next().c_str());
     else if (a == "--features") features = true;
     else if (!a.empty() && a[0] == '-') return usage(argv[0]);
@@ -94,6 +100,15 @@ int main(int argc, char** argv) {
   spec.frames = static_cast<int>((seconds > 0 ? seconds : demo->seconds) * sr);
   std::vector<int> ids;
   std::vector<float> values;
+  if (!presetPath.empty()) {  // every parameter from the preset; --set below overrides individual ones
+    std::ifstream f(presetPath, std::ios::binary);
+    if (!f) { std::fprintf(stderr, "could not read %s\n", presetPath.c_str()); return 1; }
+    const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const auto preset = engine::presetFromJson(text, layout);
+    if (!preset.ok()) { std::fprintf(stderr, "%s: %s\n", presetPath.c_str(), preset.error.c_str()); return 1; }
+    for (const auto& u : preset.unknown) std::fprintf(stderr, "%s: ignoring '%s' (not a parameter of %s)\n", presetPath.c_str(), u.c_str(), demo->name.c_str());
+    for (size_t i = 0; i < preset.values.size(); ++i) { ids.push_back(static_cast<int>(i)); values.push_back(preset.values[i]); }
+  }
   std::stringstream ss(setArg);
   for (std::string kv; std::getline(ss, kv, ',');) {
     if (kv.empty()) continue;
@@ -105,8 +120,11 @@ int main(int argc, char** argv) {
       std::fprintf(stderr, "\n");
       return 2;
     }
-    ids.push_back(id);
-    values.push_back(static_cast<float>(std::atof(kv.substr(eq + 1).c_str())));
+    const float v = static_cast<float>(std::atof(kv.substr(eq + 1).c_str()));
+    bool replaced = false;
+    for (size_t k = 0; k < ids.size(); ++k)
+      if (ids[k] == id) { values[k] = v; replaced = true; }
+    if (!replaced) { ids.push_back(id); values.push_back(v); }
   }
 
   const auto out = analysis::renderStereoWith(spec, ids, values);

@@ -4,6 +4,7 @@
 //   tonic2_play --demo poly --midi 0            play the poly demo from MIDI input port 0
 //   tonic2_play --demo mono --audio 2 --midi all
 //   tonic2_play --null --notes --seconds 1      silent self-test (null audio backend + a test chord)
+//   tonic2_play --demo poly --preset pad.json   start from a preset ({"params": {...}})
 //
 // Audio: miniaudio (WASAPI, CoreAudio, ALSA/PulseAudio, JACK). MIDI: RtMidi (WinMM, CoreMIDI, ALSA).
 // MIDI messages go to the audio thread through a lock-free queue and take effect at the start of the next
@@ -21,6 +22,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <thread>
@@ -29,6 +32,7 @@
 #include "RtMidi.h"
 #include "demo_synths.hpp"
 #include "tonic/engine/engine.hpp"
+#include "tonic/engine/preset.hpp"
 #include "tonic/engine/spsc_queue.hpp"
 
 using namespace tonic;
@@ -89,7 +93,7 @@ void midiCallback(double, std::vector<unsigned char>* message, void* user) {
 }
 
 int usage() {
-  std::printf("usage: tonic2_play [--list] [--demo NAME] [--audio N] [--midi N|all] [--seconds S] [--notes] [--null] [--sr HZ]\n");
+  std::printf("usage: tonic2_play [--list] [--demo NAME] [--audio N] [--midi N|all] [--seconds S] [--notes] [--null] [--sr HZ] [--preset FILE.json]\n");
   std::printf("demos:");
   for (const auto& d : demos::all()) std::printf(" %s", d.name.c_str());
   std::printf("\n");
@@ -99,7 +103,7 @@ int usage() {
 }  // namespace
 
 int run(int argc, char** argv) {
-  std::string demoName = "poly", midiArg;
+  std::string demoName = "poly", midiArg, presetPath;
   int audioIndex = -1;
   double seconds = 0.0;
   bool list = false, notes = false, nullBackend = false;
@@ -115,6 +119,7 @@ int run(int argc, char** argv) {
     else if (a == "--notes") notes = true;
     else if (a == "--null") nullBackend = true;
     else if (a == "--sr") sampleRate = static_cast<ma_uint32>(std::atoi(next().c_str()));
+    else if (a == "--preset") presetPath = next();
     else return usage();
   }
 
@@ -173,6 +178,16 @@ int run(int argc, char** argv) {
   if (!compiled.graph) { std::fprintf(stderr, "compile failed: %s\n", compiled.error.c_str()); return 1; }
   app->eng.prepare(device.sampleRate, kMaxBlock, compiled.layout);
   app->eng.setGraph(std::move(compiled.graph));
+  if (!presetPath.empty()) {
+    std::ifstream f(presetPath, std::ios::binary);
+    if (!f.is_open()) { std::fprintf(stderr, "could not read %s\n", presetPath.c_str()); return 1; }
+    const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const auto preset = engine::presetFromJson(text, compiled.layout);
+    if (!preset.ok()) { std::fprintf(stderr, "%s: %s\n", presetPath.c_str(), preset.error.c_str()); return 1; }
+    for (const auto& u : preset.unknown) std::fprintf(stderr, "%s: ignoring '%s'\n", presetPath.c_str(), u.c_str());
+    for (size_t i = 0; i < preset.values.size(); ++i) app->eng.setParam(static_cast<int>(i), preset.values[i]);
+    std::printf("preset: %s\n", preset.name.empty() ? presetPath.c_str() : preset.name.c_str());
+  }
 
   std::vector<std::unique_ptr<RtMidiIn>> inputs;
   if (!midiArg.empty()) {

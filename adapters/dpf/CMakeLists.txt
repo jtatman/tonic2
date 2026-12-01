@@ -25,6 +25,7 @@ if(TONIC2_DPF_UI)
   dpf_add_plugin(tonic2_poly
     TARGETS ${TONIC2_POLY_TARGETS}
     UI_TYPE opengl
+    USE_FILE_BROWSER  # preset LOAD / SAVE
     FILES_DSP poly/PolyPlugin.cpp
     FILES_UI poly/PolyUI.cpp)
   target_compile_definitions(tonic2_poly PUBLIC TONIC2_HAS_UI=1)

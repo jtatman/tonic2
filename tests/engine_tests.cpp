@@ -8,6 +8,7 @@
 #include "alloc_tracker.hpp"
 #include "tonic/graph/signal_nodes.hpp"
 #include "tonic/render/offline.hpp"
+#include "tonic/engine/preset.hpp"
 #include "tonic/render/wav.hpp"
 
 using namespace tonic;
@@ -249,9 +250,40 @@ void testNoAllocations() {
   check(g_audioAllocs == 0, "no allocation with events, macros and UI params", std::to_string(g_audioAllocs.load()) + " allocs");
 }
 
+void testPresets() {
+  engine::Layout L;
+  L.add("cutoff", 80.f, 12000.f, 600.f);
+  L.add("reso \"q\"", 0.f, 1.f, 0.3f);  // a name that needs escaping
+  L.add("level", -36.f, 0.f, -3.f);
+  const std::vector<float> values = {1234.5678f, 0.123456789f, -7.25f};
+
+  const std::string json = engine::presetToJson(L, values, "Warm \"pad\"");
+  const auto back = engine::presetFromJson(json, L);
+  check(back.ok() && back.values == values && back.name == "Warm \"pad\"" && back.unknown.empty(),
+        "preset round trip is exact (values, escaped names)", back.error.empty() ? "ok" : back.error);
+
+  const auto partial = engine::presetFromJson(R"({"params": {"cutoff": 99999, "bogus": 1, "level": "loud"}})", L);
+  check(partial.ok() && partial.values[0] == 12000.f && partial.values[1] == 0.3f && partial.values[2] == -3.f &&
+            partial.unknown == std::vector<std::string>{"bogus", "level"},
+        "out-of-range values clamp, missing ones keep defaults, unknown or non-numeric names are reported", "ok");
+
+  // The shape tonic2_match and the patch agent write: extra keys, nested objects and arrays.
+  const auto matchOut = engine::presetFromJson(R"({
+    "demo": "poly", "distance": 0.0213, "history": [{"values": {"cutoff": 1}, "verdict": null}, [1, 2, true]],
+    "params": {"cutoff": 1990.47, "level": -8.88209}, "features": {"rms_db": -30.5}})", L);
+  check(matchOut.ok() && std::fabs(matchOut.values[0] - 1990.47f) < 1e-3f && matchOut.values[2] == -8.88209f,
+        "tonic2_match / agent output loads as a preset", "ok");
+
+  for (const char* bad : {"", "not json", "{\"name\": \"x\"}", "{\"params\": {\"cutoff\": 1}} trailing", "{\"params\": {\"cutoff\": }}"}) {
+    const auto r = engine::presetFromJson(bad, L);
+    check(!r.ok() && r.values == std::vector<float>{600.f, 0.3f, -3.f}, std::string("rejected with defaults: ") + bad, r.error);
+  }
+}
+
 }  // namespace
 
 int main() {
+  testPresets();
   testParamEventsSampleAccurate();
   testSmoothingAndUi();
   testMacros();

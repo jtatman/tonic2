@@ -6,7 +6,11 @@
 //   DETAIL  every visible parameter as a slider.
 //
 // Mouse: drag a knob vertically (Shift = fine), drag or click a slider, scroll to nudge, double-click or
-// right-click to reset to the default. Header buttons: LEARN (MIDI learn) and DETAIL/MAIN (pages).
+// right-click to reset to the default. Header buttons: SAVE / LOAD (presets), LEARN (MIDI learn) and
+// DETAIL/MAIN (pages).
+// Presets are JSON ({"name": ..., "params": {...}}, tonic/engine/preset.hpp): LOAD applies every value as an
+// ordinary parameter edit, so the host records it like automation; SAVE writes the current values.
+// Requires DISTRHO_UI_FILE_BROWSER (without it the two buttons are hidden).
 // MIDI learn: in LEARN mode click a control, then move a knob on your MIDI controller; right-click a control
 // to clear its CC. Bindings are saved with the project (plugin state "ccmap"). When the UI shares the
 // plugin's process (direct access) it shows learned bindings live.
@@ -16,12 +20,15 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <string>
 #include <vector>
 
 #include "DistrhoUI.hpp"
 #include "TonicDpfPlugin.hpp"
+#include "tonic/engine/preset.hpp"
 #include "tonic/ui/ccmap.hpp"
 #include "tonic/dsl/patch.hpp"
 #include "tonic/ui/surface.hpp"
@@ -66,7 +73,14 @@ class TonicDpfUI : public UI {
     label(24, 32, title_, 20, kInk, ALIGN_LEFT | ALIGN_MIDDLE);
     const char* sub = learnMode_ ? (armed_ >= 0 ? "now move a knob on your MIDI controller" : "click a control to learn its CC, right-click to clear")
                                  : (detail_ ? "all parameters" : "macros and main controls");
-    label(24, 52, sub, 11, learnMode_ ? kAccent[0] : kMute, ALIGN_LEFT | ALIGN_MIDDLE);
+    if (!learnMode_ && !status_.empty()) sub = status_.c_str();
+    label(24, 52, sub, 11, learnMode_ || !status_.empty() ? kAccent[0] : kMute, ALIGN_LEFT | ALIGN_MIDDLE);
+    if (kHasFileBrowser) {
+      box(kSaveX, 16, kSmallW, 30, hoverSave_ ? kInk : kPanel, 6);
+      label(kSaveX + kSmallW / 2, 31, "SAVE", 12, hoverSave_ ? kPanel : kInk, ALIGN_CENTER | ALIGN_MIDDLE);
+      box(kLoadX, 16, kSmallW, 30, hoverLoad_ ? kInk : kPanel, 6);
+      label(kLoadX + kSmallW / 2, 31, "LOAD", 12, hoverLoad_ ? kPanel : kInk, ALIGN_CENTER | ALIGN_MIDDLE);
+    }
     box(kW - 120, 16, 96, 30, hoverButton_ ? kInk : kPanel, 6);
     label(kW - 72, 31, detail_ ? "MAIN" : "DETAIL", 12, hoverButton_ ? kPanel : kInk, ALIGN_CENTER | ALIGN_MIDDLE);
     box(kW - 228, 16, 96, 30, learnMode_ ? kAccent[0] : (hoverLearn_ ? kInk : kPanel), 6);
@@ -75,7 +89,7 @@ class TonicDpfUI : public UI {
     if (!learnMode_ && show >= 0 && ctls_[show].param >= 0) {
       const auto& spec = layout_.params[static_cast<size_t>(ctls_[show].param)];
       const std::string t = upper(spec.name) + "  " + tonic::ui::formatValue(spec, values_[static_cast<size_t>(ctls_[show].param)]);
-      label(kW - 244, 31, t, 12, kAccent[0], ALIGN_RIGHT | ALIGN_MIDDLE);
+      label(kHasFileBrowser ? kSaveX - 12 : kW - 244, 31, t, 12, kAccent[0], ALIGN_RIGHT | ALIGN_MIDDLE);
     }
     for (size_t i = 0; i < ctls_.size(); ++i) {
       const bool hot = static_cast<int>(i) == active_ || static_cast<int>(i) == hover_;
@@ -88,7 +102,12 @@ class TonicDpfUI : public UI {
   bool onMouse(const MouseEvent& ev) override {
     const float s = static_cast<float>(getScaleFactor());
     const float mx = static_cast<float>(ev.pos.getX()) / s, my = static_cast<float>(ev.pos.getY()) / s;
+    if (ev.press) status_.clear();
     if (ev.press && inButton(mx, my)) { detail_ = !detail_; hover_ = active_ = -1; repaint(); return true; }
+    if (ev.press && ev.button == 1 && (inLoadButton(mx, my) || inSaveButton(mx, my))) {
+      openPresetBrowser(inSaveButton(mx, my));
+      return true;
+    }
     if (ev.press && inLearnButton(mx, my)) {
       learnMode_ = !learnMode_;
       if (!learnMode_ && armed_ >= 0) { armed_ = -1; setState("learn", "-1"); }
@@ -148,8 +167,11 @@ class TonicDpfUI : public UI {
     const float mx = static_cast<float>(ev.pos.getX()) / s, my = static_cast<float>(ev.pos.getY()) / s;
     if (active_ < 0) {
       const int h = hit(mx, my);
-      const bool hb = inButton(mx, my), hl = inLearnButton(mx, my);
-      if (h != hover_ || hb != hoverButton_ || hl != hoverLearn_) { hover_ = h; hoverButton_ = hb; hoverLearn_ = hl; repaint(); }
+      const bool hb = inButton(mx, my), hl = inLearnButton(mx, my), hs = inSaveButton(mx, my), ho = inLoadButton(mx, my);
+      if (h != hover_ || hb != hoverButton_ || hl != hoverLearn_ || hs != hoverSave_ || ho != hoverLoad_) {
+        hover_ = h; hoverButton_ = hb; hoverLearn_ = hl; hoverSave_ = hs; hoverLoad_ = ho;
+        repaint();
+      }
       return false;
     }
     const Ctl& c = ctls_[active_];
@@ -176,6 +198,15 @@ class TonicDpfUI : public UI {
     if (changed) repaint();
   }
 
+#if DISTRHO_UI_FILE_BROWSER
+  void uiFileBrowserSelected(const char* filename) override {
+    if (!filename) return;  // cancelled
+    if (savingPreset_) savePreset(filename);
+    else loadPreset(filename);
+    repaint();
+  }
+#endif
+
   void stateChanged(const char* key, const char* value) override {
     if (std::string(key) == "ccmap") { ccLive_ = tonic::ui::parseCcMap(value, static_cast<int>(layout_.params.size())); repaint(); }
   }
@@ -195,6 +226,12 @@ class TonicDpfUI : public UI {
   static constexpr Col kBg{232, 231, 226}, kPanel{246, 245, 241}, kInk{28, 28, 30}, kMute{150, 148, 142},
                        kLine{205, 203, 196}, kEmpty{222, 220, 213};
   static constexpr Col kAccent[4] = {{255, 98, 20}, {40, 110, 255}, {0, 168, 112}, {60, 60, 64}};
+#if DISTRHO_UI_FILE_BROWSER
+  static constexpr bool kHasFileBrowser = true;
+#else
+  static constexpr bool kHasFileBrowser = false;
+#endif
+  static constexpr float kSmallW = 64.f, kLoadX = kW - 228 - 12 - kSmallW, kSaveX = kLoadX - 8 - kSmallW;
 
   const tonic::engine::ParamSpec& spec(int p) const { return layout_.params[static_cast<size_t>(p)]; }
   float norm(int p) const { return tonic::ui::toNormalized(spec(p), values_[static_cast<size_t>(p)]); }
@@ -279,6 +316,47 @@ class TonicDpfUI : public UI {
   }
   static bool inButton(float x, float y) { return x >= kW - 120 && x < kW - 24 && y >= 16 && y < 46; }
   static bool inLearnButton(float x, float y) { return x >= kW - 228 && x < kW - 132 && y >= 16 && y < 46; }
+  static bool inLoadButton(float x, float y) { return kHasFileBrowser && x >= kLoadX && x < kLoadX + kSmallW && y >= 16 && y < 46; }
+  static bool inSaveButton(float x, float y) { return kHasFileBrowser && x >= kSaveX && x < kSaveX + kSmallW && y >= 16 && y < 46; }
+
+  void openPresetBrowser(bool saving) {
+#if DISTRHO_UI_FILE_BROWSER
+    savingPreset_ = saving;
+    FileBrowserOptions opts;
+    opts.saving = saving;
+    opts.title = saving ? "Save preset" : "Load preset";
+    opts.defaultName = "preset.json";
+    if (!openFileBrowser(opts)) status_ = "could not open a file dialog";
+    repaint();
+#else
+    (void)saving;
+#endif
+  }
+
+  void loadPreset(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f.is_open()) { status_ = "could not read " + path; return; }
+    const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const auto preset = tonic::engine::presetFromJson(text, layout_);
+    if (!preset.ok()) { status_ = "not a preset: " + preset.error; return; }
+    for (size_t i = 0; i < preset.values.size(); ++i) commit(static_cast<int>(i), preset.values[i]);
+    status_ = "loaded " + (preset.name.empty() ? baseName(path) : preset.name);
+    if (!preset.unknown.empty()) status_ += " (ignored " + std::to_string(preset.unknown.size()) + " unknown)";
+  }
+
+  void savePreset(std::string path) {
+    if (baseName(path).find('.') == std::string::npos) path += ".json";  // dialogs may return a bare name
+    std::string name = baseName(path);
+    if (name.size() > 5 && name.compare(name.size() - 5, 5, ".json") == 0) name.resize(name.size() - 5);
+    std::ofstream f(path, std::ios::binary);
+    f << tonic::engine::presetToJson(layout_, values_, name);
+    status_ = f.good() ? "saved " + baseName(path) : "could not write " + path;
+  }
+
+  static std::string baseName(const std::string& path) {
+    const size_t slash = path.find_last_of("/\\");
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+  }
   static bool screenshotMode() { const char* p = std::getenv("TONIC2_UI_PAGE"); return p && std::string(p) == "learn"; }
   TonicDpfPlugin* plugin() const {
 #if DISTRHO_PLUGIN_WANT_DIRECT_ACCESS
@@ -316,6 +394,8 @@ class TonicDpfUI : public UI {
   std::vector<float> values_;
   std::vector<Ctl> ctls_;
   bool detail_ = false, fine_ = false, hoverButton_ = false, hoverLearn_ = false, learnMode_ = false;
+  bool hoverSave_ = false, hoverLoad_ = false, savingPreset_ = false;
+  std::string status_;  // result of the last preset load/save, shown under the title until the next click
   int armed_ = -1;
   tonic::ui::CcMap ccLive_{};
   int active_ = -1, hover_ = -1, lastClick_ = -1;

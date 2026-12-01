@@ -15,6 +15,7 @@
 #endif
 #define DISTRHO_PLUGIN_HAS_UI          TONIC2_HAS_UI
 #define DISTRHO_UI_USE_NANOVG          1
+#define DISTRHO_UI_FILE_BROWSER        TONIC2_HAS_UI  // preset LOAD / SAVE buttons (CMake: USE_FILE_BROWSER)
 #define DISTRHO_UI_USER_RESIZABLE      0
 #define DISTRHO_UI_DEFAULT_WIDTH       720
 #define DISTRHO_UI_DEFAULT_HEIGHT      380

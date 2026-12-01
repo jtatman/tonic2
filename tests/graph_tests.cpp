@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "tonic/engine/engine.hpp"
-#include "tonic/graph/nodes.hpp"
+#include "tonic/graph/signal_nodes.hpp"
 
 #include "alloc_tracker.hpp"
 
@@ -41,6 +41,27 @@ class ConstNode final : public graph::Node {
  private:
   float v_;
 };
+
+// Signal-node building blocks with fixed settings: settings are constant signals on input ports.
+graph::NodeId constant(GraphBuilder& b, float v) { return b.add<graph::ConstantNode>(v); }
+graph::NodeId osc(GraphBuilder& b, dsp::Waveform w, double hz) {
+  auto o = b.add<graph::OscillatorNode>(w);
+  b.connect(constant(b, static_cast<float>(hz)), 0, o, 0);
+  b.connect(constant(b, 0.5f), 0, o, 1);
+  return o;
+}
+graph::NodeId ladder(GraphBuilder& b, int channels, float cutoff, float resonance, double drive) {
+  auto l = b.add<graph::LadderNode>(channels, drive);
+  b.connect(constant(b, cutoff), 0, l, 1);
+  b.connect(constant(b, resonance), 0, l, 2);
+  return l;
+}
+graph::NodeId svfLow(GraphBuilder& b, int channels, float cutoff, float q) {
+  auto f = b.add<graph::SvfNode>(channels, graph::SvfNode::Mode::Low);
+  b.connect(constant(b, cutoff), 0, f, 1);
+  b.connect(constant(b, q), 0, f, 2);
+  return f;
+}
 
 std::vector<std::vector<float>> render(graph::CompiledGraph& g, int channels, int frames, int block) {
   std::vector<std::vector<float>> out(static_cast<size_t>(channels), std::vector<float>(static_cast<size_t>(frames)));
@@ -122,7 +143,7 @@ void testBufferReuseAndDeadNodes() {
     b.connect(prev, 0, g, 0);
     prev = g;
   }
-  b.add<graph::OscillatorNode>(dsp::Waveform::Saw, 100.0);  // dead: not connected to output
+  osc(b, dsp::Waveform::Saw, 100.0);  // dead: not connected to output (with its two constants)
   b.setOutput(prev);
   auto r = b.compile(kSr, kMax);
   auto out = render(*r.graph, 1, 8, 8);
@@ -145,11 +166,11 @@ void testMultichannel() {
 
 std::unique_ptr<graph::CompiledGraph> synthPatch(double hz) {
   GraphBuilder b;
-  auto o1 = b.add<graph::OscillatorNode>(dsp::Waveform::Saw, hz);
-  auto o2 = b.add<graph::OscillatorNode>(dsp::Waveform::Square, hz * 1.005);
-  auto lad = b.add<graph::LadderNode>(1, 1200.0, 0.5, 1.5);
+  auto o1 = osc(b, dsp::Waveform::Saw, hz);
+  auto o2 = osc(b, dsp::Waveform::Square, hz * 1.005);
+  auto lad = ladder(b, 1, 1200.f, 0.5f, 1.5);
   auto pan = b.add<graph::PanNode>(0.3f);
-  auto svf = b.add<graph::SvfLowpassNode>(2, 6000.0, 0.7);
+  auto svf = svfLow(b, 2, 6000.f, 0.7f);
   b.connect(o1, 0, lad, 0); b.connect(o2, 0, lad, 0);
   b.connect(lad, 0, pan, 0); b.connect(pan, 0, svf, 0);
   b.setOutput(svf);
@@ -240,7 +261,7 @@ void testRealtimeSafety() {
 
   // Mismatched settings are refused and the current graph keeps running.
   GraphBuilder b;
-  auto o = b.add<graph::OscillatorNode>(dsp::Waveform::Sine, 440.0);
+  auto o = osc(b, dsp::Waveform::Sine, 440.0);
   b.setOutput(o);
   check(!e.setGraph(b.compile(44100.0, kMax).graph) && e.hasActiveGraph(), "mismatched graph refused", "ok");
 }

@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "alloc_tracker.hpp"
-#include "tonic/graph/nodes.hpp"
+#include "tonic/graph/signal_nodes.hpp"
 #include "tonic/render/offline.hpp"
 #include "tonic/render/wav.hpp"
 
@@ -178,13 +178,22 @@ void testParamsSurviveGraphSwap() {
   check(out[0] == 0.75f, "parameter values survive a graph swap", fmt(out[0]));
 }
 
+// Saw on the played note -> ladder (cutoff from a parameter) -> VCA with an ADSR on the note gate.
+// Parameters and note signals enter only through ParamSignalNode / ControlSignalNode.
 std::unique_ptr<graph::CompiledGraph> synth(int cutoffParam) {
+  using CS = graph::ControlSignalNode;
   graph::GraphBuilder b;
-  auto o = b.add<graph::OscillatorNode>(dsp::Waveform::Saw, graph::FreqSource::note());
-  auto l = b.add<graph::LadderNode>(1, 800.0, 0.4, 1.5, cutoffParam);
-  auto env = b.add<graph::EnvelopeNode>(0.01, 0.1, 0.5, 0.2);
-  auto v = b.add<graph::VcaNode>(1);
-  b.connect(o, 0, l, 0); b.connect(l, 0, v, 0); b.connect(env, 0, v, 1);
+  auto k = [&](float v) { return b.add<graph::ConstantNode>(v); };
+  auto pitch = b.add<CS>(CS::Kind::Pitch, 440.f);
+  auto o = b.add<graph::OscillatorNode>(dsp::Waveform::Saw);
+  b.connect(pitch, 0, o, 0); b.connect(k(0.5f), 0, o, 1);
+  auto l = b.add<graph::LadderNode>(1, 1.5);
+  b.connect(o, 0, l, 0); b.connect(b.add<graph::ParamSignalNode>(cutoffParam, 800.f), 0, l, 1); b.connect(k(0.4f), 0, l, 2);
+  auto env = b.add<graph::EnvelopeNode>();
+  b.connect(b.add<CS>(CS::Kind::Gate, 0.f), 0, env, 0); b.connect(b.add<CS>(CS::Kind::Trigger, 0.f), 0, env, 1);
+  b.connect(k(0.01f), 0, env, 2); b.connect(k(0.1f), 0, env, 3); b.connect(k(0.5f), 0, env, 4); b.connect(k(0.2f), 0, env, 5);
+  auto v = b.add<graph::BinaryOpNode>(graph::BinaryOpNode::Op::Mul, 1);
+  b.connect(l, 0, v, 0); b.connect(env, 0, v, 1);
   b.setOutput(v);
   return b.compile(kSr, kMax).graph;
 }

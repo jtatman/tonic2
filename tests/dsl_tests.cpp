@@ -50,9 +50,11 @@ void testMatchesHandBuiltGraph() {
   auto viaDsl = renderPatch(p, 1, 8000);
 
   graph::GraphBuilder b;
-  auto o = b.add<graph::OscillatorNode>(dsp::Waveform::Saw, 110.0);
-  auto l = b.add<graph::LadderNode>(1, 900.0, 0.5, 1.5);
-  b.connect(o, 0, l, 0);
+  auto k = [&](float v) { return b.add<graph::ConstantNode>(v); };
+  auto o = b.add<graph::OscillatorNode>(dsp::Waveform::Saw);
+  b.connect(k(110.f), 0, o, 0); b.connect(k(0.5f), 0, o, 1);
+  auto l = b.add<graph::LadderNode>(1, 1.5);
+  b.connect(o, 0, l, 0); b.connect(k(900.f), 0, l, 1); b.connect(k(0.5f), 0, l, 2);
   b.setOutput(l);
   engine::Engine e;
   e.prepare(kSr, kMax, {});

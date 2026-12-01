@@ -1,6 +1,11 @@
 // Signal nodes: every setting is an input port, so anything can modulate anything (the Tonic 1
 // model). These are what the patching syntax (tonic/dsl) builds. Inputs that carry settings are mono;
 // coefficients are recomputed only when the incoming value changes, so constant settings cost nothing.
+//
+// This is the library's one node family. Engine parameters and note signals enter a graph only through
+// ParamSignalNode and ControlSignalNode and then travel as ordinary signals; nodes never look up
+// parameter ids themselves. Construction arguments are limited to things that cannot change while a
+// graph runs (channel counts, waveform, oversampling, a fixed pan or gain).
 #pragma once
 
 #include <algorithm>
@@ -23,6 +28,39 @@ class ConstantNode final : public Node {
   void process(const ProcessArgs& a) override { std::fill(a.output(0, 0), a.output(0, 0) + a.numFrames, v_); }
  private:
   float v_;
+};
+
+// Fixed gain over N channels. Also the graph's summing point: connections into one input port add up.
+// For a modulated gain, multiply by a signal instead (BinaryOpNode::Op::Mul).
+class GainNode final : public Node {
+ public:
+  GainNode(int channels, float gain) : Node({channels}, {channels}), gain_(gain) {}
+  void process(const ProcessArgs& a) override {
+    for (int c = 0; c < outputChannels()[0]; ++c) {
+      const float* in = a.input(0, c);
+      float* out = a.output(0, c);
+      for (int i = 0; i < a.numFrames; ++i) out[i] = in[i] * gain_;
+    }
+  }
+ private:
+  float gain_;
+};
+
+// Fixed equal-power pan of a mono input to stereo. pan in [-1, 1].
+class PanNode final : public Node {
+ public:
+  explicit PanNode(float pan) : Node({1}, {2}) {
+    const double a = (pan + 1.0) * 0.25 * dsp::kPi;
+    l_ = static_cast<float>(std::cos(a));
+    r_ = static_cast<float>(std::sin(a));
+  }
+  void process(const ProcessArgs& a) override {
+    const float* in = a.input(0, 0);
+    float *l = a.output(0, 0), *r = a.output(0, 1);
+    for (int i = 0; i < a.numFrames; ++i) { l[i] = in[i] * l_; r[i] = in[i] * r_; }
+  }
+ private:
+  float l_ = 0.70710678f, r_ = 0.70710678f;
 };
 
 // Outputs an engine parameter's per-sample values (or `fallback` if the engine has none).
@@ -114,9 +152,9 @@ class UnaryOpNode final : public Node {
 };
 
 // Oscillator with frequency (Hz) on input 0 and pulse width on input 1 (square only).
-class ModOscillatorNode final : public Node {
+class OscillatorNode final : public Node {
  public:
-  explicit ModOscillatorNode(dsp::Waveform w) : Node({1, 1}, {1}), wave_(w) {}
+  explicit OscillatorNode(dsp::Waveform w) : Node({1, 1}, {1}), wave_(w) {}
   void prepare(double sr, int) override { osc_.prepare(sr); osc_.setWaveform(wave_); osc_.reset(); }
   void process(const ProcessArgs& a) override {
     const float *f = a.input(0, 0), *pw = a.input(1, 0);
@@ -146,9 +184,9 @@ class NoiseNode final : public Node {
 };
 
 // Ladder: input 0 = signal (N ch), 1 = cutoff Hz, 2 = resonance 0..1. oversample = 1, 2 or 4.
-class ModLadderNode final : public Node {
+class LadderNode final : public Node {
  public:
-  ModLadderNode(int channels, double drive, int oversample = 1)
+  LadderNode(int channels, double drive, int oversample = 1)
       : Node({channels, 1, 1}, {channels}), drive_(drive), oversample_(oversample), f_(static_cast<size_t>(channels)) {}
   void prepare(double sr, int) override {
     for (auto& f : f_) { f.prepare(sr); f.setOversampling(oversample_); f.setDrive(drive_); f.reset(); }
@@ -171,10 +209,10 @@ class ModLadderNode final : public Node {
 };
 
 // State-variable filter: input 0 = signal (N ch), 1 = cutoff Hz, 2 = Q.
-class ModSvfNode final : public Node {
+class SvfNode final : public Node {
  public:
   enum class Mode { Low, Band, High, Notch };
-  ModSvfNode(int channels, Mode m) : Node({channels, 1, 1}, {channels}), mode_(m), f_(static_cast<size_t>(channels)) {}
+  SvfNode(int channels, Mode m) : Node({channels, 1, 1}, {channels}), mode_(m), f_(static_cast<size_t>(channels)) {}
   void prepare(double sr, int) override {
     for (auto& f : f_) { f.prepare(sr); f.reset(); }
     lastFc_ = lastQ_ = -1.f;
@@ -199,9 +237,9 @@ class ModSvfNode final : public Node {
 
 // ADSR: inputs 0 = gate, 1 = trigger (retrigger while the gate stays open), 2..5 = attack, decay (s),
 // sustain (0..1), release (s). Times may be modulated; coefficients are recomputed only when they change.
-class ModEnvelopeNode final : public Node {
+class EnvelopeNode final : public Node {
  public:
-  ModEnvelopeNode() : Node({1, 1, 1, 1, 1, 1}, {1}) {}
+  EnvelopeNode() : Node({1, 1, 1, 1, 1, 1}, {1}) {}
   void prepare(double sr, int) override { env_.prepare(sr); env_.reset(); open_ = false; last_[0] = -1.f; }
   void process(const ProcessArgs& a) override {
     const float *gate = a.input(0, 0), *trig = a.input(1, 0);

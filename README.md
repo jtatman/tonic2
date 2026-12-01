@@ -86,7 +86,7 @@ int bright = layout.add({"brightness", 0.f, 1.f, 0.f, 0.05f});
 layout.macros.push_back({bright, {{cutoff, 0.f, 4000.f, 2.f}}});      // macro adds 0..4000 Hz, curve 2
 engine.prepare(48000.0, 512, layout);
 
-// Nodes read per-sample values: LadderNode(1, 600, 0.3, 1.5, cutoff), OscillatorNode(saw, FreqSource::note())
+// In a graph, parameters and note signals are ordinary signals: ParamSignalNode(cutoff, 600) -> LadderNode input 1
 engine::Event ev[] = {engine::Event::noteOn(0, 57), engine::Event::param(240, bright, 0.8f)};
 engine.process(in, numIn, out, numOut, numFrames, ev, 2);   // events land on their exact frame
 engine.setParam(cutoff, 2000.f);                              // UI thread, smoothed, lock-free

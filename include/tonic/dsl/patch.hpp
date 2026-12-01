@@ -28,7 +28,6 @@
 #include "../engine/params.hpp"
 #include "../graph/fx_nodes.hpp"
 #include "../graph/graph.hpp"
-#include "../graph/nodes.hpp"
 #include "../graph/signal_nodes.hpp"
 #include "../graph/voice_node.hpp"
 
@@ -213,7 +212,7 @@ class Patch {
     return adsr(attack, decay, sustain, release, gate(), trigger());
   }
   Signal adsr(Value attack, Value decay, Value sustain, Value release, Signal gateSig, Signal triggerSig) {
-    Signal e = make(std::make_unique<graph::ModEnvelopeNode>(), 1);
+    Signal e = make(std::make_unique<graph::EnvelopeNode>(), 1);
     connect(gateSig, e, 0);
     connect(triggerSig, e, 1);
     connect(toSignal(attack), e, 2);
@@ -318,7 +317,7 @@ class Patch {
     return cached;
   }
   Signal osc(dsp::Waveform w, const Value& hz, const Value& pw) {
-    Signal o = make(std::make_unique<graph::ModOscillatorNode>(w), 1);
+    Signal o = make(std::make_unique<graph::OscillatorNode>(w), 1);
     Signal f = toSignal(hz), p = toSignal(pw);
     if (f.channels() != 1 || p.channels() != 1) fail("oscillator settings must be mono signals");
     connect(f, o, 0);
@@ -365,7 +364,7 @@ struct Ladder {
   double drive;
   int oversample;
   Signal apply(Signal in) const {
-    return in.patch()->effect(std::make_unique<graph::ModLadderNode>(in.channels(), drive, oversample), in, {cutoff, resonance},
+    return in.patch()->effect(std::make_unique<graph::LadderNode>(in.channels(), drive, oversample), in, {cutoff, resonance},
                               in.channels());
   }
 };
@@ -375,16 +374,16 @@ inline Ladder ladder(Value cutoff, Value resonance = 0.f, double drive = 1.0, in
 }
 
 struct Svf {
-  graph::ModSvfNode::Mode mode;
+  graph::SvfNode::Mode mode;
   Value cutoff, q;
   Signal apply(Signal in) const {
-    return in.patch()->effect(std::make_unique<graph::ModSvfNode>(in.channels(), mode), in, {cutoff, q}, in.channels());
+    return in.patch()->effect(std::make_unique<graph::SvfNode>(in.channels(), mode), in, {cutoff, q}, in.channels());
   }
 };
-inline Svf lowpass(Value cutoff, Value q = 0.70710678f) { return {graph::ModSvfNode::Mode::Low, cutoff, q}; }
-inline Svf highpass(Value cutoff, Value q = 0.70710678f) { return {graph::ModSvfNode::Mode::High, cutoff, q}; }
-inline Svf bandpass(Value cutoff, Value q = 0.70710678f) { return {graph::ModSvfNode::Mode::Band, cutoff, q}; }
-inline Svf notch(Value cutoff, Value q = 0.70710678f) { return {graph::ModSvfNode::Mode::Notch, cutoff, q}; }
+inline Svf lowpass(Value cutoff, Value q = 0.70710678f) { return {graph::SvfNode::Mode::Low, cutoff, q}; }
+inline Svf highpass(Value cutoff, Value q = 0.70710678f) { return {graph::SvfNode::Mode::High, cutoff, q}; }
+inline Svf bandpass(Value cutoff, Value q = 0.70710678f) { return {graph::SvfNode::Mode::Band, cutoff, q}; }
+inline Svf notch(Value cutoff, Value q = 0.70710678f) { return {graph::SvfNode::Mode::Notch, cutoff, q}; }
 
 struct Pan {
   float position;

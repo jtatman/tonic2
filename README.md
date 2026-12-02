@@ -341,6 +341,28 @@ Findings so far: compressor release takes about twice its set time to recover 63
 (attack matches exactly) and the reverb's broadband RT60 reads about 11 % short of its decay setting; both
 are tracked for the dynamics and time-effects milestone.
 
+## Effects inference (M13, `include/tonic/analysis/fxinfer.hpp`, `tools/fxinfer.cpp`)
+
+Given a dry signal and the same signal after unknown processing, `inferChain` estimates the processing as a
+chain of this library's blocks with settings. The template is fixed-order: EQ, then saturation (tanh /
+triode / diode / tape / transformer), compressor (VCA / opto / FET / vari-mu), echo (tape / BBD) and space
+(spring / FDN reverb); each slot is empty or one block.
+
+- **Impulse response first:** the linear part is deconvolved from the two signals,
+  H = W·conj(D) / (|D|² + ε). Echo taps show as spikes in it and reverberation as a dense tail, so echo
+  time and reverb decay are read off rather than searched.
+- **Then analysis by synthesis:** each slot's block types are fitted with CMA-ES against the
+  multi-resolution STFT distance. A block is kept only if it beats an equal-budget refit of the chain
+  without it by 10 %. A final pruning pass removes blocks that are not earning their place.
+
+```bash
+build/tonic2_fxinfer dry.wav wet.wav --json chain.json   # any PCM 16/24/32 or float WAV, time-aligned
+build/tonic2_fxinfer --eval 16 --first 2000             # synthetic held-out evaluation (Markdown)
+```
+
+The intended source of `dry.wav` is vitalgen: the clean render of the fitted synth patch beside the
+separated stem (tracked as `tonic2-47j.1`). The held-out results are in [docs/fxinfer.md](docs/fxinfer.md).
+
 ## Sound matching (`include/tonic/analysis/`, `tools/match.cpp`)
 
 Finds parameter values that make a patch sound like a target recording, with no machine-learning

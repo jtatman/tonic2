@@ -73,4 +73,57 @@ inline bool readWavFloat(const std::string& path, WavData& out) {
   return true;
 }
 
+// Reads common WAV files: PCM 16 / 24 / 32-bit and float 32-bit, plain or WAVE_FORMAT_EXTENSIBLE, any chunk
+// order (LIST and other chunks are skipped). Samples are scaled to [-1, 1). Returns false otherwise.
+inline bool readWav(const std::string& path, WavData& out) {
+  FILE* fp = std::fopen(path.c_str(), "rb");
+  if (!fp) return false;
+  std::vector<uint8_t> b;
+  uint8_t buf[65536];
+  for (size_t n; (n = std::fread(buf, 1, sizeof buf, fp)) > 0;) b.insert(b.end(), buf, buf + n);
+  std::fclose(fp);
+  if (b.size() < 12 || std::memcmp(b.data(), "RIFF", 4) || std::memcmp(b.data() + 8, "WAVE", 4)) return false;
+  int format = 0, nch = 0, bits = 0;
+  const uint8_t* data = nullptr;
+  size_t dataBytes = 0;
+  for (size_t p = 12; p + 8 <= b.size();) {
+    const uint32_t size = detail::get32(&b[p + 4]);
+    const size_t body = p + 8;
+    if (body + size > b.size() && std::memcmp(&b[p], "data", 4)) return false;
+    if (!std::memcmp(&b[p], "fmt ", 4) && size >= 16) {
+      format = detail::get16(&b[body]);
+      nch = detail::get16(&b[body + 2]);
+      out.sampleRate = static_cast<int>(detail::get32(&b[body + 4]));
+      bits = detail::get16(&b[body + 14]);
+      if (format == 0xFFFE && size >= 26) format = detail::get16(&b[body + 24]);  // sub-format GUID's first word
+    } else if (!std::memcmp(&b[p], "data", 4)) {
+      data = &b[body];
+      dataBytes = std::min<size_t>(size, b.size() - body);
+    }
+    p = body + size + (size & 1u);
+  }
+  const bool pcm = format == 1 && (bits == 16 || bits == 24 || bits == 32), flt = format == 3 && bits == 32;
+  if (!data || nch <= 0 || (!pcm && !flt)) return false;
+  const size_t bytesPer = size_t(bits / 8), frames = dataBytes / (bytesPer * size_t(nch));
+  out.channels.assign(static_cast<size_t>(nch), std::vector<float>(frames));
+  for (size_t f = 0; f < frames; ++f)
+    for (int c = 0; c < nch; ++c) {
+      const uint8_t* s = data + (f * size_t(nch) + size_t(c)) * bytesPer;
+      float v;
+      if (flt) {
+        const uint32_t u = detail::get32(s);
+        std::memcpy(&v, &u, 4);
+      } else if (bits == 16) {
+        v = static_cast<float>(static_cast<int16_t>(detail::get16(s))) / 32768.f;
+      } else if (bits == 24) {
+        const int32_t i = static_cast<int32_t>((uint32_t(s[0]) << 8) | (uint32_t(s[1]) << 16) | (uint32_t(s[2]) << 24)) >> 8;
+        v = static_cast<float>(i) / 8388608.f;
+      } else {
+        v = static_cast<float>(static_cast<double>(static_cast<int32_t>(detail::get32(s))) / 2147483648.0);
+      }
+      out.channels[static_cast<size_t>(c)][f] = v;
+    }
+  return true;
+}
+
 }  // namespace tonic::render

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+- Effects inference: the fitted echo time stays within 4 % of the lag it was measured at, and after all
+  blocks are fitted every candidate lag is screened again on the full chain and the two best refitted.
+  Before, later fits could pull the echo off its lag and pruning then dropped it, so results depended on
+  the search's random path and differed between platforms: `fxinfer_tests` failed on the Linux and macOS
+  CI runners from M13 on (v0.2.0 included). Held-out evaluation: echo 16/16 found, mean echo-time error
+  0.2 ms (was 15/16 and 2.0 ms); docs/fxinfer.md.
+- `InferOptions::restarts` / `tonic2_fxinfer --restarts N`: best of N independent searches by distance.
+- `fxinfer_tests`: checks EQ only on the chain without a compressor (behind one the EQ is not determined)
+  and takes the best of three searches for the chain with compressor, echo and reverb.
+
 ## 0.2.0 (2026-12-02)
 
 Milestones M9-M14: a measurement bench, character blocks (saturation, analog filters, vintage dynamics and

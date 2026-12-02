@@ -1,8 +1,8 @@
 // tonic2_fxinfer: estimate an effects chain (tonic/analysis/fxinfer.hpp).
 //
-//   tonic2_fxinfer dry.wav wet.wav [--json out.json] [--evals N] [--threads N]
+//   tonic2_fxinfer dry.wav wet.wav [--json out.json] [--evals N] [--restarts N] [--threads N]
 //       estimate the chain that turns dry into wet (time-aligned; mono mix of each file is used)
-//   tonic2_fxinfer --eval N [--first SEED] [--seconds S] [--evals N] [--threads N]
+//   tonic2_fxinfer --eval N [--first SEED] [--seconds S] [--evals N] [--restarts N] [--threads N]
 //       synthetic evaluation: N random chains on held-out dry phrases, true vs estimated (Markdown)
 #include <cstdio>
 #include <cstdlib>
@@ -78,6 +78,7 @@ int main(int argc, char** argv) {
     else if (a == "--first") first = unsigned(std::atoi(next().c_str()));
     else if (a == "--seconds") seconds = std::atof(next().c_str());
     else if (a == "--evals") opt.evalsPerFit = std::atoi(next().c_str());
+    else if (a == "--restarts") opt.restarts = std::max(1, std::atoi(next().c_str()));
     else if (a == "--threads") opt.threads = std::max(1, std::atoi(next().c_str()));
     else if (a == "--json") jsonPath = next();
     else if (a == "--verbose") opt.log = [](const std::string& s) { std::fprintf(stderr, "%s\n", s.c_str()); };
@@ -86,7 +87,7 @@ int main(int argc, char** argv) {
   }
   if (evalCount > 0) return evaluate(evalCount, first, seconds, opt);
   if (files.size() != 2) {
-    std::fprintf(stderr, "usage: %s dry.wav wet.wav [--json out.json] [--evals N] [--threads N] [--verbose]\n"
+    std::fprintf(stderr, "usage: %s dry.wav wet.wav [--json out.json] [--evals N] [--restarts N] [--threads N] [--verbose]\n"
                          "       %s --eval N [--first SEED] [--seconds S]\n", argv[0], argv[0]);
     return 2;
   }

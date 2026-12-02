@@ -164,22 +164,24 @@ inline double unlin(double v, double lo, double hi) { return std::clamp((v - lo)
 inline double logm(double u, double lo, double hi) { return lo * std::pow(hi / lo, std::clamp(u, 0.0, 1.0)); }
 inline double unlog(double v, double lo, double hi) { return std::clamp(std::log(v / lo) / std::log(hi / lo), 0.0, 1.0); }
 
-// The continuous settings that are active for the chain's block types, as unit-box coordinates.
-inline std::vector<double> pack(const FxChain& c) {
+// The continuous settings that are active for the chain's block types, as unit-box coordinates. The echo
+// time spans [echoLo, echoHi] s (log): inferChain narrows it to a window around the measured lag, because
+// the objective is many-peaked in the echo time and a free search wanders off the true lag.
+inline std::vector<double> pack(const FxChain& c, double echoLo = 0.05, double echoHi = 0.8) {
   std::vector<double> x = {unlin(c.lowBoostDb, -6, 12), unlin(c.airDb, -6, 12)};
   if (c.sat != SatType::None) x.push_back(unlog(c.drive, 1.0, 8.0));
   if (c.comp != CompType::None) { x.push_back(unlin(c.thresholdDb, -40, 0)); x.push_back(c.amount); }
-  if (c.echo != EchoType::None) { x.push_back(unlog(c.echoTime, 0.05, 0.8)); x.push_back(unlin(c.feedback, 0, 0.8)); x.push_back(c.echoMix); }
+  if (c.echo != EchoType::None) { x.push_back(unlog(c.echoTime, echoLo, echoHi)); x.push_back(unlin(c.feedback, 0, 0.8)); x.push_back(c.echoMix); }
   if (c.space != SpaceType::None) { x.push_back(unlog(c.decay, 0.3, 4.0)); x.push_back(c.spaceMix); }
   return x;
 }
-inline FxChain unpack(FxChain c, const std::vector<double>& x) {
+inline FxChain unpack(FxChain c, const std::vector<double>& x, double echoLo = 0.05, double echoHi = 0.8) {
   size_t k = 0;
   c.lowBoostDb = lin(x[k++], -6, 12);
   c.airDb = lin(x[k++], -6, 12);
   if (c.sat != SatType::None) c.drive = logm(x[k++], 1.0, 8.0);
   if (c.comp != CompType::None) { c.thresholdDb = lin(x[k++], -40, 0); c.amount = std::clamp(x[k++], 0.0, 1.0); }
-  if (c.echo != EchoType::None) { c.echoTime = logm(x[k++], 0.05, 0.8); c.feedback = lin(x[k++], 0, 0.8); c.echoMix = std::clamp(x[k++], 0.0, 1.0); }
+  if (c.echo != EchoType::None) { c.echoTime = logm(x[k++], echoLo, echoHi); c.feedback = lin(x[k++], 0, 0.8); c.echoMix = std::clamp(x[k++], 0.0, 1.0); }
   if (c.space != SpaceType::None) { c.decay = logm(x[k++], 0.3, 4.0); c.spaceMix = std::clamp(x[k++], 0.0, 1.0); }
   return c;
 }
@@ -386,6 +388,10 @@ struct InferOptions {
   int threads = 1;
   double keepRatio = 0.9;  // a block is kept only if it brings the distance below keepRatio x without it
   unsigned seed = 1;
+  // Independent searches (seeds seed, seed + 1000003, ...); the one with the lowest distance wins. The
+  // greedy search occasionally drops a block or keeps a wrong neighbour, and those runs fit worse, so the
+  // best of three is far more reliable than one (and costs three times as much).
+  int restarts = 1;
   std::function<void(const std::string&)> log;
 };
 
@@ -406,21 +412,29 @@ inline FxChain withoutInaudible(FxChain c) {
   return c;
 }
 
-inline InferResult inferChain(const std::vector<float>& dry, const std::vector<float>& wet, double sr, const InferOptions& opt = {}) {
+namespace fxdetail {
+inline InferResult inferOnce(const std::vector<float>& dry, const std::vector<float>& wet, double sr, const InferOptions& opt) {
   const SpectralTarget target = analyse(wet);
   InferResult r;
   auto score = [&](const FxChain& c) { return stftDistance(target, applyChain(c, dry, sr)); };
   auto say = [&](const std::string& s) { if (opt.log) opt.log(s); };
   unsigned fits = 0;
-  auto fit = [&](FxChain c) {
+  // The echo time is searched only within +/- 4 % of its anchor (the measured lag the echo was fitted
+  // from): the objective is many-peaked in the echo time, and a free search wanders off the true lag. Both
+  // detectors place a lag to within about a millisecond; 4 % leaves room for wow and flutter.
+  double anchor = 0.0;  // of the current best chain (0: no echo)
+  auto fit = [&](FxChain c, double at = -1.0) {
+    if (at < 0.0) at = anchor;
+    const double echoLo = at > 0.0 ? std::max(0.05, at * 0.96) : 0.05, echoHi = at > 0.0 ? std::min(0.8, at * 1.04) : 0.8;
     CmaesOptions co;
     co.maxEvals = opt.evalsPerFit;
     co.threads = opt.threads;
     co.seed = uint64_t(opt.seed) * 131u + (fits++);
     co.sigma0 = 0.15;
-    const auto res = minimizeCmaes(fxdetail::pack(c), [&](const std::vector<double>& x) { return score(fxdetail::unpack(c, x)); }, co);
+    const auto res = minimizeCmaes(fxdetail::pack(c, echoLo, echoHi),
+                                   [&](const std::vector<double>& x) { return score(fxdetail::unpack(c, x, echoLo, echoHi)); }, co);
     r.evals += res.evals;
-    return std::make_pair(fxdetail::unpack(c, res.best), res.bestValue);
+    return std::make_pair(fxdetail::unpack(c, res.best, echoLo, echoHi), res.bestValue);
   };
 
   r.dryDistance = score(FxChain{});
@@ -433,45 +447,64 @@ inline InferResult inferChain(const std::vector<float>& dry, const std::vector<f
 
   // One slot: refit the current chain with the same budget a candidate gets (so a candidate wins on
   // structure, not on extra search), then keep the best candidate if it clearly beats that.
-  auto trySlot = [&](const char* slot, const std::vector<std::function<FxChain(FxChain)>>& candidates) {
+  // `anchors` (echo slot): each candidate's echo anchor; otherwise candidates keep the current one.
+  auto trySlot = [&](const char* slot, const std::vector<std::function<FxChain(FxChain)>>& candidates,
+                     const std::vector<double>& anchors = {}) {
     auto [control, controlD] = fit(best);
     if (controlD < bestD) { best = control; bestD = controlD; }
     FxChain winner = best;
-    double winnerD = bestD;
-    for (const auto& make : candidates) {
-      auto [c, d] = fit(make(best));
+    double winnerD = bestD, winnerAnchor = anchor;
+    for (size_t i = 0; i < candidates.size(); ++i) {
+      const double at = i < anchors.size() ? anchors[i] : anchor;
+      auto [c, d] = fit(candidates[i](best), at);
       c = withoutInaudible(c);
       say(std::string(slot) + " candidate: " + std::to_string(d) + "  " + describe(c));
-      if (d < winnerD) { winner = c; winnerD = d; }
+      if (d < winnerD) { winner = c; winnerD = d; winnerAnchor = c.echo == EchoType::None ? 0.0 : at; }
     }
-    if (winnerD < opt.keepRatio * bestD) { best = winner; bestD = winnerD; }
+    if (winnerD < opt.keepRatio * bestD) { best = winner; bestD = winnerD; anchor = winnerAnchor; }
     say(std::string(slot) + " -> " + describe(best) + "  " + std::to_string(bestD));
   };
 
   // Echo: a detected echo is fitted directly; otherwise candidate lags are screened with the objective
-  // itself (no fitting: a few mixes and both echo types per lag), and the slot is fitted only when the
-  // best screened lag clearly lowers the distance.
-  double echoTime = ir.echo ? ir.echoTime : 0.0, echoMix = 0.3, echoFb = 0.3;
+  // itself (no fitting: a few mixes and both echo types per lag), and the three best lags that clearly
+  // lower the distance are each fitted (with both echo types): the screen ranks lags roughly, the fits
+  // decide, and a lag cannot be corrected once fitted (see the anchor above).
+  struct Lag { double d, time, mix; };
+  std::vector<Lag> lags;
+  std::vector<double> lagCandidates;
+  double echoFb = 0.3;
   if (ir.echo) {
-    echoMix = ir.echoGain / (ir.directGain + ir.echoGain);
+    lags.push_back({0.0, ir.echoTime, ir.echoGain / (ir.directGain + ir.echoGain)});
     echoFb = std::clamp(ir.secondGain / std::max(ir.echoGain, 1e-9), 0.0, 0.8);
   } else {
-    double screenBest = bestD;
-    for (double lag : echoLagCandidates(dry, wet, sr))
+    lagCandidates = echoLagCandidates(dry, wet, sr);
+    for (double lag : lagCandidates) {
+      Lag l{bestD, lag, 0.3};
       for (EchoType t : {EchoType::Tape, EchoType::Bbd})
         for (double mix : {0.15, 0.3, 0.5}) {
           FxChain c = best;
           c.echo = t; c.echoTime = lag; c.echoMix = mix; c.feedback = 0.3;
           const double d = score(c);
           ++r.evals;
-          if (d < screenBest) { screenBest = d; echoTime = lag; echoMix = mix; }
+          if (d < l.d) { l.d = d; l.mix = mix; }
         }
-    say("echo screening: best " + std::to_string(screenBest) + " at " + std::to_string(echoTime * 1000) + " ms vs " + std::to_string(bestD));
-    if (screenBest > 0.97 * bestD) echoTime = 0.0;
+      if (l.d <= 0.97 * bestD) lags.push_back(l);
+    }
+    std::stable_sort(lags.begin(), lags.end(), [](const Lag& a, const Lag& b) { return a.d < b.d; });
+    if (lags.size() > 3) lags.resize(3);
+    std::string list;
+    for (const auto& l : lags) list += " " + std::to_string(l.time * 1000) + " ms (" + std::to_string(l.d) + ")";
+    say("echo screening vs " + std::to_string(bestD) + ":" + (list.empty() ? std::string(" none") : list));
   }
-  if (echoTime > 0.0) {
-    trySlot("echo", {[&](FxChain c) { c.echo = EchoType::Tape; c.echoTime = echoTime; c.feedback = echoFb; c.echoMix = echoMix; return c; },
-                     [&](FxChain c) { c.echo = EchoType::Bbd; c.echoTime = echoTime; c.feedback = echoFb; c.echoMix = echoMix; return c; }});
+  if (!lags.empty()) {
+    std::vector<std::function<FxChain(FxChain)>> makes;
+    std::vector<double> anchors;
+    for (const auto& l : lags)
+      for (EchoType t : {EchoType::Tape, EchoType::Bbd}) {
+        makes.push_back([=](FxChain c) { c.echo = t; c.echoTime = l.time; c.feedback = echoFb; c.echoMix = l.mix; return c; });
+        anchors.push_back(l.time);
+      }
+    trySlot("echo", makes, anchors);
   }
   const double decay0 = ir.tailDecay > 0.3 ? std::min(ir.tailDecay, 4.0) : 1.5;
   trySlot("space", {[&](FxChain c) { c.space = SpaceType::Spring; c.decay = decay0; c.spaceMix = 0.3; return c; },
@@ -485,6 +518,48 @@ inline InferResult inferChain(const std::vector<float>& dry, const std::vector<f
   // Prune: a kept block whose removal (with a refit) costs less than the keep margin goes.
   auto [polished, pd] = fit(best);
   if (pd < bestD) { best = polished; bestD = pd; }
+
+  // Lag re-check: the echo screen above ranks lags on a chain of EQ only, where a wrong lag (often a
+  // fraction of the true one) can win by a hair and the true one can rank low. With every other block in
+  // place the ranking is reliable, so every candidate lag is screened again on the full chain (scored,
+  // not fitted), and the two best other lags are fitted. One replaces the current lag if it fits better,
+  // or adds an echo the slot left out if it clears the keep margin. A directly detected echo is not
+  // re-checked.
+  if (!lagCandidates.empty()) {
+    const FxChain base = best;
+    const double baseD = bestD;
+    std::vector<Lag> again;
+    for (double lag : lagCandidates) {
+      if (base.echo != EchoType::None && std::fabs(lag - anchor) < 0.005) continue;
+      Lag l{1e300, lag, 0.3};
+      for (EchoType t : {EchoType::Tape, EchoType::Bbd}) {
+        if (base.echo != EchoType::None && t != base.echo) continue;
+        for (double mix : {0.15, 0.3, 0.5}) {
+          FxChain c = base;
+          c.echo = t; c.echoTime = lag; c.echoMix = mix;
+          if (base.echo == EchoType::None) c.feedback = 0.3;
+          const double d = score(c);
+          ++r.evals;
+          if (d < l.d) { l.d = d; l.mix = mix; }
+        }
+      }
+      if (l.d < 1e300) again.push_back(l);
+    }
+    std::stable_sort(again.begin(), again.end(), [](const Lag& a, const Lag& b) { return a.d < b.d; });
+    if (again.size() > 2) again.resize(2);
+    for (const auto& l : again)
+      for (EchoType t : {EchoType::Tape, EchoType::Bbd}) {
+        if (base.echo != EchoType::None && t != base.echo) continue;
+        FxChain c = base;
+        c.echo = t; c.echoTime = l.time; c.echoMix = l.mix;
+        if (base.echo == EchoType::None) c.feedback = echoFb;
+        auto [cl, dl] = fit(c, l.time);
+        cl = withoutInaudible(cl);
+        say("lag re-check: " + std::to_string(dl) + " vs " + std::to_string(bestD) + "  " + describe(cl));
+        const double need = base.echo == EchoType::None ? opt.keepRatio * baseD : bestD;
+        if (dl < need && dl < bestD && cl.echo != EchoType::None) { best = cl; bestD = dl; anchor = l.time; }
+      }
+  }
   const std::vector<std::function<bool(FxChain&)>> removers = {
       [](FxChain& c) { if (c.sat == SatType::None) return false; c.sat = SatType::None; return true; },
       [](FxChain& c) { if (c.comp == CompType::None) return false; c.comp = CompType::None; return true; },
@@ -500,6 +575,22 @@ inline InferResult inferChain(const std::vector<float>& dry, const std::vector<f
   r.chain = withoutInaudible(best);
   r.distance = bestD;
   return r;
+}
+}  // namespace fxdetail
+
+inline InferResult inferChain(const std::vector<float>& dry, const std::vector<float>& wet, double sr, const InferOptions& opt = {}) {
+  InferResult best;
+  int evals = 0;
+  for (int k = 0; k < std::max(1, opt.restarts); ++k) {
+    InferOptions o = opt;
+    o.seed = opt.seed + unsigned(k) * 1000003u;
+    if (opt.restarts > 1) o.log = [&](const std::string& s) { if (opt.log) opt.log("[" + std::to_string(k + 1) + "] " + s); };
+    InferResult r = fxdetail::inferOnce(dry, wet, sr, o);
+    evals += r.evals;
+    if (k == 0 || r.distance < best.distance) best = r;
+  }
+  best.evals = evals;
+  return best;
 }
 
 // ---- synthetic material for the dataset ----------------------------------------------------------

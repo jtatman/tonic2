@@ -213,6 +213,15 @@ no Steinberg SDK needed). Two synth plugins are built:
   Ten presets are in `presets/vintage/`, loadable with the UI's LOAD button; `preset_bank_tests` plays
   every one. CPU cost is about 4 % of a core for the shared chain plus about 1 % per voice
   ([docs/cpu.md](docs/cpu.md), from `tonic2_cpu`). Screenshot: [docs/ui/vintage_main.png](docs/ui/vintage_main.png).
+- **Tonic Strip** (`tonic2_strip`): an insert effect, the console channel strip. Signal path: input trim,
+  transformer, passive EQ ("low boost", "air"), then compressor, mix, tape, output trim.
+  - "character" picks the compressor and crossfades between neighbours: 0 opto, 1 FET, 2 VCA, 3 vari-mu.
+  - "mix" blends the uncompressed signal back in (parallel compression).
+  - Latency is 31 frames (the tape stage runs at 2x) and is reported to the host.
+  - Screenshot: [docs/ui/strip_main.png](docs/ui/strip_main.png).
+
+Effects read the host's audio with `Patch::audioIn(channels)`; consecutive calls take consecutive host
+channels, and it is an error inside voices.
 
 Building:
 

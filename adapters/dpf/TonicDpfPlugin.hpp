@@ -153,7 +153,7 @@ class TonicDpfPlugin : public Plugin {
 #endif
 #endif
 
-  void run(const float**, float** outputs, uint32_t frames, const MidiEvent* midi, uint32_t midiCount) override {
+  void run(const float** inputs, float** outputs, uint32_t frames, const MidiEvent* midi, uint32_t midiCount) override {
     events_.clear();  // capacity reserved in the constructor: no allocation here
     for (uint32_t i = 0; i < midiCount && events_.size() < kMaxEvents; ++i) {
       const MidiEvent& m = midi[i];
@@ -166,7 +166,7 @@ class TonicDpfPlugin : public Plugin {
       else if (status == 0xE0)  // pitch wheel: 14-bit, centre 8192
         events_.push_back(tonic::engine::Event::pitchWheel(frame, (static_cast<float>(note | (vel << 7)) - 8192.f) / 8192.f, channel));
     }
-    engine_.process(nullptr, 0, outputs, DISTRHO_PLUGIN_NUM_OUTPUTS, static_cast<int>(frames), events_.data(),
+    engine_.process(DISTRHO_PLUGIN_NUM_INPUTS > 0 ? inputs : nullptr, DISTRHO_PLUGIN_NUM_INPUTS, outputs, DISTRHO_PLUGIN_NUM_OUTPUTS, static_cast<int>(frames), events_.data(),
                     static_cast<int>(events_.size()));
   }
 

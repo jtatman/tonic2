@@ -156,6 +156,13 @@ class Patch {
   Signal use(const Param& p) { return make(std::make_unique<graph::ParamSignalNode>(p.id, p.def), 1); }
 
   // --- sources ---
+  // The host's audio input (an effect's insert signal): `channels` external channels, starting after any
+  // earlier audioIn() call's channels. On the outer patch only; inside voices it is an error.
+  Signal audioIn(int channels = 2) {
+    if (isVoice_) { fail("audioIn() belongs to the outer patch, not inside voices"); return constant(0.f); }
+    if (channels < 1) { fail("audioIn() needs at least one channel"); return constant(0.f); }
+    return Signal(this, builder_.addInput(channels), 0, channels);
+  }
   Signal constant(float v) { return make(std::make_unique<graph::ConstantNode>(v), 1); }
   Signal sine(Value hz) { return osc(dsp::Waveform::Sine, hz, 0.5f); }
   Signal saw(Value hz) { return osc(dsp::Waveform::Saw, hz, 0.5f); }

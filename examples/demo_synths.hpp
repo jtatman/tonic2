@@ -161,6 +161,44 @@ inline void vintagePoly(dsl::Patch& p) {
   p.output(strip * p.dbToGain(level) * 2.f);  // +6 dB: the strip leaves headroom; presets peak near -7 dBFS
 }
 
+// Console channel strip (an effect: reads the host's audio input). Input trim -> transformer -> passive
+// program EQ -> compressor -> tape -> output trim. "character" picks the compressor topology and
+// crossfades between neighbours: 0 opto, 1 FET, 2 VCA, 3 vari-mu (all four run; the CPU cost is small).
+// "amount" sets how hard each one works; "mix" blends the uncompressed signal back in (parallel compression).
+inline void consoleStrip(dsl::Patch& p) {
+  using engine::ParamSpec;
+  using engine::UiPlace;
+  auto mk = [](const char* name, float min, float max, float def, const char* unit, bool log, UiPlace ui) {
+    ParamSpec s;
+    s.name = name; s.min = min; s.max = max; s.def = def; s.smoothSeconds = 0.05f; s.unit = unit; s.log = log; s.ui = ui;
+    return s;
+  };
+  auto input = p.param(mk("input", -24.f, 24.f, 0.f, "dB", false, UiPlace::Main));
+  auto warmth = p.param(mk("warmth", 0.f, 1.f, 0.3f, "", false, UiPlace::Main));
+  auto lowBoost = p.param(mk("low boost", 0.f, 12.f, 0.f, "dB", false, UiPlace::Main));
+  auto air = p.param(mk("air", 0.f, 12.f, 0.f, "dB", false, UiPlace::Main));
+  auto character = p.param(mk("character", 0.f, 3.f, 0.f, "", false, UiPlace::Main));
+  auto threshold = p.param(mk("threshold", -40.f, 0.f, -18.f, "dB", false, UiPlace::Main));
+  auto amount = p.param(mk("amount", 0.f, 1.f, 0.4f, "", false, UiPlace::Main));
+  auto output = p.param(mk("output", -24.f, 12.f, 0.f, "dB", false, UiPlace::Main));
+  auto lowHz = p.param(mk("low freq", 20.f, 200.f, 60.f, "Hz", true, UiPlace::Detail));
+  auto lowAtten = p.param(mk("low atten", 0.f, 12.f, 0.f, "dB", false, UiPlace::Detail));
+  auto airHz = p.param(mk("air freq", 3000.f, 16000.f, 10000.f, "Hz", true, UiPlace::Detail));
+  auto mix = p.param(mk("mix", 0.f, 1.f, 1.f, "", false, UiPlace::Detail));
+
+  auto in = p.audioIn(2) * p.dbToGain(input);
+  auto eq = in >> dsl::transformer(warmth * 3.f + 1.f, 40.f) >> dsl::passiveEq(lowHz, lowBoost, lowAtten, airHz, air, 0.7f);
+  // Each compressor's makeup undoes about half of its typical reduction so "amount" does not just drop the level.
+  auto opto = eq >> dsl::optoComp(threshold, amount * 4.f, amount * 4.f);
+  auto fet = eq >> dsl::fetComp(threshold, amount * 18.f + 2.f, 0.0003f, 0.12f, amount * 5.f, 0.5f);
+  auto vca = eq >> dsl::vcaComp(threshold, amount * 7.f + 1.f, amount * 4.f);
+  auto mu = eq >> dsl::variMu(threshold, amount * 40.f, 0.4f, amount * 4.f);
+  auto weight = [&](float k) { auto d = character - k; return dsl::max(1.f - d * d, 0.f); };  // 1 at k, 0 one step away
+  auto comp = opto * weight(0.f) + fet * weight(1.f) + vca * weight(2.f) + mu * weight(3.f);
+  auto blended = comp * mix + eq * (1.f - mix);
+  p.output((blended >> dsl::tape(warmth * 2.f + 1.f)) * p.dbToGain(output));
+}
+
 // A small mix: poly pad and mono bass in a "keys" group, a noise hat on its own strip, a delay return
 // fed by pad and hat sends, and a "space" macro that raises the send and lowers the dry pad.
 inline void mixedSong(dsl::Patch& p) {

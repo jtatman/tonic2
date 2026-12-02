@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Effects: audio input and Tonic Strip
+- `Patch::audioIn(channels)` exposes the host's audio input (the graph's existing external input buses);
+  `render::renderOffline` takes an optional input; the DPF adapter passes plugin inputs to the engine.
+- **Tonic Strip** effect plugin (`tonic2_strip`, VST3/CLAP/LV2): transformer, passive EQ, opto / FET / VCA /
+  vari-mu compressor with a crossfading "character" control and parallel mix, tape.
+- Tests: `effect_tests` (bit-exact pass-through, channel order, error in voices, strip level, latency,
+  silence, threshold per compressor, mix bypass); the CLAP host test feeds the strip a tone.
+
 ### M12 Vintage voice and channel strip
 - `graph/character_nodes.hpp`: `KernelNode<Spec>` runs any mono character kernel per channel with its
   settings as ports (state carried across swaps, latency in whole frames); `BbdChorusNode`, `SpringNode`

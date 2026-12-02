@@ -161,6 +161,7 @@ void runProbe(const clap_plugin_t* plugin, const clap_param_info_t& level) {
 // Poly and probe have no lookahead or oversampling (0 frames); vintage's tape stage runs at 2x (31 frames).
 int g_expectedLatency = 0;
 bool g_vintage = false;
+bool g_strip = false;  // effect: fed a tone on its audio input instead of notes
 void checkLatency(const clap_plugin_t* plugin) {
   auto* lat = static_cast<const clap_plugin_latency_t*>(plugin->get_extension(plugin, CLAP_EXT_LATENCY));
   check(lat != nullptr && int(lat->get(plugin)) == g_expectedLatency, "latency extension reports the patch latency",
@@ -189,7 +190,9 @@ int main(int argc, char** argv) {
   const bool probe = std::string(desc->id) == "io.github.jtatman.tonic2.probe";
   const bool vintage = std::string(desc->id) == "io.github.jtatman.tonic2.vintage";
   if (vintage) { g_expectedLatency = 31; g_vintage = true; }
-  check(probe || vintage || std::string(desc->id) == "io.github.jtatman.tonic2.poly", "descriptor id", desc->id);
+  g_strip = std::string(desc->id) == "io.github.jtatman.tonic2.strip";
+  if (g_strip) g_expectedLatency = 31;  // tape stage at 2x
+  check(probe || vintage || g_strip || std::string(desc->id) == "io.github.jtatman.tonic2.poly", "descriptor id", desc->id);
 
   clap_host_t host{CLAP_VERSION, nullptr, "tonic2 test host", "tonic2", "", "0.1",
                    hostGetExtension, hostNoop, hostNoop, hostNoop};
@@ -203,7 +206,7 @@ int main(int argc, char** argv) {
   bool haveCutoff = false;
   for (uint32_t i = 0; i < nParams; ++i) {
     clap_param_info_t info{};
-    if (params->get_info(plugin, i, &info) && std::string(info.name) == (probe ? "level" : "cutoff")) {
+    if (params->get_info(plugin, i, &info) && std::string(info.name) == (probe ? "level" : g_strip ? "threshold" : "cutoff")) {
       cutoff = info;
       haveCutoff = true;
     }
@@ -225,9 +228,11 @@ int main(int argc, char** argv) {
     std::printf("\n%d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
   }
-  const double cMin = g_vintage ? 80.0 : 100.0, cMax = g_vintage ? 12000.0 : 8000.0, cDef = g_vintage ? 1200.0 : 900.0;
+  const double cMin = g_strip ? -40.0 : g_vintage ? 80.0 : 100.0, cMax = g_strip ? 0.0 : g_vintage ? 12000.0 : 8000.0,
+               cDef = g_strip ? -18.0 : g_vintage ? 1200.0 : 900.0, cSet = g_strip ? -24.0 : 3000.0;
   check(haveCutoff && cutoff.min_value == cMin && cutoff.max_value == cMax && cutoff.default_value == cDef,
-        "parameter 'cutoff' exposed with range and default", std::to_string(nParams) + " param(s)");
+        std::string("parameter '") + (g_strip ? "threshold" : "cutoff") + "' exposed with range and default",
+        std::to_string(nParams) + " param(s)");
 
   const double sr = 48000.0;
   const uint32_t block = 256;
@@ -241,6 +246,12 @@ int main(int argc, char** argv) {
   clap_audio_buffer_t audioOut{};
   audioOut.data32 = chans;
   audioOut.channel_count = 2;
+  // Effect input: a 220 Hz tone from frame 10 (so the first frames stay silent, as for the synths).
+  std::vector<float> il(block), ir(block);
+  float* inChans[2] = {il.data(), ir.data()};
+  clap_audio_buffer_t audioIn{};
+  audioIn.data32 = inChans;
+  audioIn.channel_count = 2;
 
   const int16_t chord[3] = {57, 60, 64};
   for (int b = 0; b < blocks; ++b) {
@@ -260,7 +271,7 @@ int main(int argc, char** argv) {
       pv.port_index = -1;
       pv.channel = -1;
       pv.key = -1;
-      pv.value = 3000.0;
+      pv.value = cSet;
       list.events.push_back(&pv.header);
     }
     clap_input_events_t in{&list, EventList::size, EventList::get};
@@ -270,6 +281,14 @@ int main(int argc, char** argv) {
     proc.frames_count = block;
     proc.audio_outputs = &audioOut;
     proc.audio_outputs_count = 1;
+    if (g_strip) {
+      for (uint32_t i = 0; i < block; ++i) {
+        const int64_t f = static_cast<int64_t>(b) * block + i;
+        il[i] = ir[i] = f < 10 ? 0.f : 0.3f * static_cast<float>(std::sin(2.0 * 3.14159265358979 * 220.0 * double(f) / sr));
+      }
+      proc.audio_inputs = &audioIn;
+      proc.audio_inputs_count = 1;
+    }
     proc.in_events = &in;
     proc.out_events = &outEv;
     plugin->process(plugin, &proc);
@@ -281,14 +300,14 @@ int main(int argc, char** argv) {
 
   double value = 0;
   const bool got = params && params->get_value(plugin, cutoff.id, &value);
-  check(got && value == 3000.0, "parameter change event reaches the plugin", std::to_string(value));
+  check(got && value == cSet, "parameter change event reaches the plugin", std::to_string(value));
 
   double peak = 0, sum = 0;
   bool finite = true;
   for (const auto& c : out)
     for (float v : c) { finite &= std::isfinite(v); peak = std::max(peak, double(std::fabs(v))); sum += double(v) * v; }
   const double rms = std::sqrt(sum / (2.0 * out[0].size()));
-  check(finite && peak > 0.01 && peak < 1.0 && rms > 1e-3, "renders a chord through the plugin",
+  check(finite && peak > 0.01 && peak < 1.0 && rms > 1e-3, g_strip ? "processes a tone on its audio input" : "renders a chord through the plugin",
         "peak " + std::to_string(peak) + ", rms " + std::to_string(rms));
   // The first block before the note (frames < 10) must be silent: notes are sample-accurate.
   check(out[0][0] == 0.f && out[0][5] == 0.f, "silent before the first note-on frame", "ok");

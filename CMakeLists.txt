@@ -105,6 +105,12 @@ if(TONIC2_BUILD_TESTS)
   target_compile_definitions(tonic2_preset_bank_tests PRIVATE TONIC2_PRESET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/presets")
   add_test(NAME preset_bank_tests COMMAND tonic2_preset_bank_tests)
 
+  add_executable(tonic2_effect_tests tests/effect_tests.cpp)
+  target_link_libraries(tonic2_effect_tests PRIVATE tonic2)
+  target_include_directories(tonic2_effect_tests PRIVATE examples)
+  target_compile_options(tonic2_effect_tests PRIVATE ${TONIC2_WARN})
+  add_test(NAME effect_tests COMMAND tonic2_effect_tests)
+
   add_executable(tonic2_cpu tools/cpu.cpp)
   target_link_libraries(tonic2_cpu PRIVATE tonic2)
   target_include_directories(tonic2_cpu PRIVATE examples)

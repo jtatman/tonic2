@@ -1,0 +1,19 @@
+{
+  "name": "Glass Keys",
+  "params": {
+    "cutoff": 3500,
+    "resonance": 0.5,
+    "env amount": 3000,
+    "decay": 0.9,
+    "detune": 4,
+    "sub": 0.0,
+    "drive": 1.3,
+    "chorus": 0.5,
+    "space": 0.3,
+    "warmth": 0.2,
+    "punch": 0.3,
+    "weight": 0.1,
+    "air": 0.8,
+    "level": -3
+  }
+}

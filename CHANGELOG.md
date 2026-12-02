@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### M12 Vintage voice and channel strip
+- `graph/character_nodes.hpp`: `KernelNode<Spec>` runs any mono character kernel per channel with its
+  settings as ports (state carried across swaps, latency in whole frames); `BbdChorusNode`, `SpringNode`
+  (stereo). `dsl/character.hpp`: `saturate`, `transformer`, `tape`, `diodeLadder`, `sallenKey`, `passiveEq`,
+  `vcaComp`, `optoComp`, `fetComp`, `variMu`, `bbdChorus`, `bbdEcho`, `tapeEcho`, `spring`.
+- **Tonic Vintage** plugin (`tonic2_vintage`, VST3/CLAP/LV2) from the new `vintage` demo; ten presets in
+  `presets/vintage/`; UI screenshot `docs/ui/vintage_main.png`.
+- `tonic2_cpu` and docs/cpu.md: per-block and per-voice CPU cost.
+- Tests: `character_nodes_tests`, `preset_bank_tests`; the CLAP host test also loads the vintage plugin
+  (reports 31 frames of latency from the tape stage's 2x oversampling).
+
 ### M11 Character II: dynamics and time effects
 - `dsp/vintage_dynamics.hpp`: `VcaCompressor` (true RMS), `OptoCompressor` (feedback, two-stage cell with
   memory), `FetCompressor` (20 us - 1 ms attack, gain-reduction-dependent H2), `VariMuCompressor` (exponential

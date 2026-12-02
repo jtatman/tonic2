@@ -158,7 +158,7 @@ inline void vintagePoly(dsl::Patch& p) {
                dsl::transformer(warmth * 3.f + 1.f, 40.f) >>
                dsl::passiveEq(60.f, weight * 9.f, weight * 5.f, 10000.f, air * 7.f, 0.7f, 18000.f, 0.f) >>
                dsl::optoComp(-22.f, punch * 3.f, punch * 4.f) >> dsl::tape(warmth * 2.f + 1.f);
-  p.output(strip * p.dbToGain(level));
+  p.output(strip * p.dbToGain(level) * 2.f);  // +6 dB: the strip leaves headroom; presets peak near -7 dBFS
 }
 
 // A small mix: poly pad and mono bass in a "keys" group, a noise hat on its own strip, a delay return

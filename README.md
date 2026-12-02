@@ -35,13 +35,23 @@ Where the project goes next, with needs, wants and milestones: [roadmap](docs/ro
 | `sequencing.hpp` | Metro (tempo clock), step sequencer, sample & hold, LFNoise (stepped or ramped) |
 | `delay.hpp` | Fractional delay line (cubic), stereo feedback delay with ping-pong, bitcrusher |
 | `reverb.hpp` | 8-line FDN reverb (Hadamard feedback, RT60 decay, damping, size) |
-| `dynamics.hpp` | Compressor / limiter (peak-envelope detector, soft knee, attack/release, sidechain) |
+| `dynamics.hpp` | Compressor / limiter (smooth decoupled peak detector, soft knee, attack/release, sidechain) |
+| `saturation.hpp` | ADAA waveshapers (tanh, hard clip, diode, triode), `Saturator` stage (1x/2x/4x), transformer core saturation, tape stage (M10) |
+| `analog_filters.hpp` | ZDF network solver; diode ladder, OTA Sallen-Key, passive program EQ (M10) |
+| `vintage_dynamics.hpp` | VCA (RMS), opto (feedback, program-dependent release), FET, vari-mu compressors (M11) |
+| `vintage_time.hpp` | Clocked BBD line, BBD chorus and echo, tape delay with wow/flutter, dispersive spring reverb (M11) |
 | `limiter.hpp` | Lookahead brickwall limiter (output never exceeds the ceiling; reports its latency) |
 | `loudness.hpp` | BS.1770 / EBU R128 loudness: K-weighting, momentary, short-term, gated integrated LUFS, RMS, peak |
 | `math.hpp` | Helpers (Pade tanh, dB, MIDI to Hz, TPT gain) |
 
 Kernel rules: plain structs, no virtual functions, no allocation after `prepare()`, no global state,
 no exceptions. They are meant to be ported line-for-line to Rust and Go.
+
+Each character block (M10/M11) states its maths in its header, and `character_tests` / `vintage_tests`
+check it: linear responses against their analog prototypes, harmonic ratios against the curves' Taylor
+terms, static laws and ballistics against their formulas. All of them are patchable through
+`include/tonic/dsl/character.hpp`: `signal >> dsl::sallenKey(cutoff, res) >> dsl::saturate(SaturationCurve::Triode, drive)
+>> dsl::bbdChorus(0.6f) >> dsl::spring(2.f, 0.2f) >> dsl::optoComp(-20.f, 2.f) >> dsl::tape(2.f)`.
 
 ## Build and test
 
@@ -194,7 +204,17 @@ lookahead brickwall limiter sits before it: `mix.master({}, {.on = true, .ceilin
 ## Plugins (M7, `adapters/dpf/`)
 
 Any patch becomes a VST3 / CLAP / LV2 plugin through [DPF](https://github.com/DISTRHO/DPF) (ISC license,
-no Steinberg SDK needed). The example plugin wraps the poly demo:
+no Steinberg SDK needed). Two synth plugins are built:
+
+- **Tonic Poly** (`tonic2_poly`): the poly demo.
+- **Tonic Vintage** (`tonic2_vintage`, M12): an 8-voice polysynth built only from the character blocks.
+  Per voice, two detuned saws and a sub feed an OTA Sallen-Key filter and triode drive. The stereo path
+  is BBD chorus, then spring reverb, then a console strip (transformer, passive EQ, opto compressor, tape).
+  Ten presets are in `presets/vintage/`, loadable with the UI's LOAD button; `preset_bank_tests` plays
+  every one. CPU cost is about 4 % of a core for the shared chain plus about 1 % per voice
+  ([docs/cpu.md](docs/cpu.md), from `tonic2_cpu`). Screenshot: [docs/ui/vintage_main.png](docs/ui/vintage_main.png).
+
+Building:
 
 ```bash
 git submodule update --init third_party/DPF

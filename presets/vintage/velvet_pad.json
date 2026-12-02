@@ -1,0 +1,19 @@
+{
+  "name": "Velvet Pad",
+  "params": {
+    "cutoff": 900,
+    "resonance": 0.2,
+    "env amount": 600,
+    "decay": 2.5,
+    "detune": 14,
+    "sub": 0.15,
+    "drive": 1.5,
+    "chorus": 1.0,
+    "space": 0.45,
+    "warmth": 0.5,
+    "punch": 0.2,
+    "weight": 0.4,
+    "air": 0.5,
+    "level": -4
+  }
+}

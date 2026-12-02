@@ -1,0 +1,19 @@
+{
+  "name": "Dusty Keys",
+  "params": {
+    "cutoff": 1400,
+    "resonance": 0.25,
+    "env amount": 1800,
+    "decay": 1.2,
+    "detune": 7,
+    "sub": 0.2,
+    "drive": 2.5,
+    "chorus": 0.7,
+    "space": 0.25,
+    "warmth": 0.9,
+    "punch": 0.5,
+    "weight": 0.6,
+    "air": 0.1,
+    "level": -3
+  }
+}

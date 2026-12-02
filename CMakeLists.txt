@@ -98,6 +98,18 @@ if(TONIC2_BUILD_TESTS)
   target_link_libraries(tonic2_measure PRIVATE tonic2)
   target_compile_options(tonic2_measure PRIVATE ${TONIC2_WARN})
 
+  add_executable(tonic2_preset_bank_tests tests/preset_bank_tests.cpp)
+  target_link_libraries(tonic2_preset_bank_tests PRIVATE tonic2)
+  target_include_directories(tonic2_preset_bank_tests PRIVATE examples)
+  target_compile_options(tonic2_preset_bank_tests PRIVATE ${TONIC2_WARN})
+  target_compile_definitions(tonic2_preset_bank_tests PRIVATE TONIC2_PRESET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/presets")
+  add_test(NAME preset_bank_tests COMMAND tonic2_preset_bank_tests)
+
+  add_executable(tonic2_cpu tools/cpu.cpp)
+  target_link_libraries(tonic2_cpu PRIVATE tonic2)
+  target_include_directories(tonic2_cpu PRIVATE examples)
+  target_compile_options(tonic2_cpu PRIVATE ${TONIC2_WARN})
+
   add_executable(tonic2_golden tools/golden.cpp)
   target_link_libraries(tonic2_golden PRIVATE tonic2)
 endif()

@@ -90,7 +90,9 @@ struct Saturate {
     else if (v != 0.f) k.setAsymmetry(v);
   }
   static float process(Kernel& k, float x) { return k.process(x); }
-  static double latency(const Kernel& k) { return k.latency(); }
+  // The oversampler's whole frames only: ADAA's half sample (at the processing rate) cannot be compensated
+  // by whole-frame delay and is left out rather than rounded up to a frame.
+  static double latency(const Kernel& k) { return std::floor(k.latency()); }
 };
 
 // Transformer: drive, core corner (Hz).
@@ -112,7 +114,7 @@ struct Tape {
   static void prepare(Kernel& k, double sr, const Config&) { k.prepare(sr); k.reset(); }
   static void set(Kernel& k, int, float v) { k.setDrive(v); }
   static float process(Kernel& k, float x) { return k.process(x); }
-  static double latency(const Kernel& k) { return k.latency(); }
+  static double latency(const Kernel& k) { return std::floor(k.latency()); }  // whole frames, as Saturate
 };
 
 // Diode ladder: cutoff (Hz, the resonant frequency), resonance 0..1.

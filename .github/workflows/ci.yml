@@ -57,7 +57,7 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
       - uses: actions/upload-artifact@v7
         with:
-          name: tonic2-poly-${{ matrix.os }}
+          name: tonic2-plugins-${{ matrix.os }}
           path: |
             build/bin/*.vst3
             build/bin/*.clap

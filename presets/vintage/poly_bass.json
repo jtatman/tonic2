@@ -1,0 +1,19 @@
+{
+  "name": "Poly Bass",
+  "params": {
+    "cutoff": 300,
+    "resonance": 0.45,
+    "env amount": 2200,
+    "decay": 0.4,
+    "detune": 6,
+    "sub": 0.9,
+    "drive": 4.0,
+    "chorus": 0.0,
+    "space": 0.0,
+    "warmth": 0.7,
+    "punch": 0.7,
+    "weight": 0.8,
+    "air": 0.0,
+    "level": -3
+  }
+}

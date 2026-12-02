@@ -1,0 +1,19 @@
+{
+  "name": "Tape Dream",
+  "params": {
+    "cutoff": 1100,
+    "resonance": 0.3,
+    "env amount": 900,
+    "decay": 3.5,
+    "detune": 22,
+    "sub": 0.25,
+    "drive": 1.8,
+    "chorus": 0.9,
+    "space": 0.6,
+    "warmth": 1.0,
+    "punch": 0.25,
+    "weight": 0.5,
+    "air": 0.2,
+    "level": -5
+  }
+}

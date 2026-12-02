@@ -1,0 +1,19 @@
+{
+  "name": "Spring Pluck",
+  "params": {
+    "cutoff": 600,
+    "resonance": 0.6,
+    "env amount": 4500,
+    "decay": 0.25,
+    "detune": 3,
+    "sub": 0.1,
+    "drive": 2.0,
+    "chorus": 0.2,
+    "space": 0.8,
+    "warmth": 0.4,
+    "punch": 0.4,
+    "weight": 0.3,
+    "air": 0.4,
+    "level": -3
+  }
+}

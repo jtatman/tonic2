@@ -1,0 +1,19 @@
+{
+  "name": "Screaming Lead",
+  "params": {
+    "cutoff": 1600,
+    "resonance": 1.05,
+    "env amount": 2500,
+    "decay": 0.8,
+    "detune": 12,
+    "sub": 0.0,
+    "drive": 5.0,
+    "chorus": 0.4,
+    "space": 0.3,
+    "warmth": 0.5,
+    "punch": 0.5,
+    "weight": 0.2,
+    "air": 0.3,
+    "level": -8
+  }
+}

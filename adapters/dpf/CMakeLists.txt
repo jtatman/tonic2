@@ -22,22 +22,34 @@ if(TONIC2_DPF_UI)
   if(WIN32)
     list(APPEND TONIC2_POLY_TARGETS vst2)  # testing only: tools/uishot screenshots the VST2 editor
   endif()
-  dpf_add_plugin(tonic2_poly
-    TARGETS ${TONIC2_POLY_TARGETS}
-    UI_TYPE opengl
-    USE_FILE_BROWSER  # preset LOAD / SAVE
-    FILES_DSP poly/PolyPlugin.cpp
-    FILES_UI poly/PolyUI.cpp)
-  target_compile_definitions(tonic2_poly PUBLIC TONIC2_HAS_UI=1)
-else()
-  dpf_add_plugin(tonic2_poly
-    TARGETS vst3 clap lv2
-    FILES_DSP poly/PolyPlugin.cpp)
-  target_compile_definitions(tonic2_poly PUBLIC TONIC2_HAS_UI=0)
 endif()
-target_include_directories(tonic2_poly PUBLIC poly ${PROJECT_SOURCE_DIR}/examples)
-target_link_libraries(tonic2_poly PUBLIC tonic2)
-target_compile_features(tonic2_poly PUBLIC cxx_std_20)
+# The synth plugins: poly (demo) and vintage (M12, character blocks). Same adapter, different patch.
+foreach(synth poly vintage)
+  if(synth STREQUAL "poly")
+    set(src poly/PolyPlugin.cpp)
+    set(ui poly/PolyUI.cpp)
+  else()
+    set(src vintage/VintagePlugin.cpp)
+    set(ui vintage/VintageUI.cpp)
+  endif()
+  if(TONIC2_DPF_UI)
+    dpf_add_plugin(tonic2_${synth}
+      TARGETS ${TONIC2_POLY_TARGETS}
+      UI_TYPE opengl
+      USE_FILE_BROWSER  # preset LOAD / SAVE
+      FILES_DSP ${src}
+      FILES_UI ${ui})
+    target_compile_definitions(tonic2_${synth} PUBLIC TONIC2_HAS_UI=1)
+  else()
+    dpf_add_plugin(tonic2_${synth}
+      TARGETS vst3 clap lv2
+      FILES_DSP ${src})
+    target_compile_definitions(tonic2_${synth} PUBLIC TONIC2_HAS_UI=0)
+  endif()
+  target_include_directories(tonic2_${synth} PUBLIC ${synth} ${PROJECT_SOURCE_DIR}/examples)
+  target_link_libraries(tonic2_${synth} PUBLIC tonic2)
+  target_compile_features(tonic2_${synth} PUBLIC cxx_std_20)
+endforeach()
 
 # Test plugin: output equals its "level" parameter (used to check automation and CC timing).
 dpf_add_plugin(tonic2_probe
@@ -51,8 +63,8 @@ target_compile_features(tonic2_probe PUBLIC cxx_std_20)
 add_executable(tonic2_clap_host_test clap_host_test.cpp)
 target_include_directories(tonic2_clap_host_test PRIVATE ${PROJECT_SOURCE_DIR}/third_party/DPF/distrho/src/clap)
 target_link_libraries(tonic2_clap_host_test PRIVATE tonic2 ${CMAKE_DL_LIBS})
-add_dependencies(tonic2_clap_host_test tonic2_poly-clap tonic2_probe-clap)
-foreach(name poly probe)
+add_dependencies(tonic2_clap_host_test tonic2_poly-clap tonic2_vintage-clap tonic2_probe-clap)
+foreach(name poly vintage probe)
   if(APPLE)
     set(bin ${CMAKE_BINARY_DIR}/bin/tonic2_${name}.clap/Contents/MacOS/tonic2_${name})
   else()

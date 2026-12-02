@@ -1,0 +1,19 @@
+{
+  "name": "Brass Stab",
+  "params": {
+    "cutoff": 500,
+    "resonance": 0.3,
+    "env amount": 5000,
+    "decay": 0.35,
+    "detune": 10,
+    "sub": 0.3,
+    "drive": 3.0,
+    "chorus": 0.3,
+    "space": 0.15,
+    "warmth": 0.6,
+    "punch": 0.6,
+    "weight": 0.5,
+    "air": 0.3,
+    "level": -5
+  }
+}

@@ -158,10 +158,12 @@ void runProbe(const clap_plugin_t* plugin, const clap_param_info_t& level) {
 }  // namespace
 
 // The plugin reports its patch latency (CompiledGraph::latency) through the CLAP latency extension.
-// Neither test patch has lookahead or oversampling, so the expected value is 0.
+// Poly and probe have no lookahead or oversampling (0 frames); vintage's tape stage runs at 2x (31 frames).
+int g_expectedLatency = 0;
+bool g_vintage = false;
 void checkLatency(const clap_plugin_t* plugin) {
   auto* lat = static_cast<const clap_plugin_latency_t*>(plugin->get_extension(plugin, CLAP_EXT_LATENCY));
-  check(lat != nullptr && lat->get(plugin) == 0, "latency extension reports the patch latency",
+  check(lat != nullptr && int(lat->get(plugin)) == g_expectedLatency, "latency extension reports the patch latency",
         lat ? std::to_string(lat->get(plugin)) + " frames" : "no latency extension");
 }
 
@@ -185,7 +187,9 @@ int main(int argc, char** argv) {
   if (count != 1) return 1;
   const clap_plugin_descriptor_t* desc = factory->get_plugin_descriptor(factory, 0);
   const bool probe = std::string(desc->id) == "io.github.jtatman.tonic2.probe";
-  check(probe || std::string(desc->id) == "io.github.jtatman.tonic2.poly", "descriptor id", desc->id);
+  const bool vintage = std::string(desc->id) == "io.github.jtatman.tonic2.vintage";
+  if (vintage) { g_expectedLatency = 31; g_vintage = true; }
+  check(probe || vintage || std::string(desc->id) == "io.github.jtatman.tonic2.poly", "descriptor id", desc->id);
 
   clap_host_t host{CLAP_VERSION, nullptr, "tonic2 test host", "tonic2", "", "0.1",
                    hostGetExtension, hostNoop, hostNoop, hostNoop};
@@ -221,7 +225,8 @@ int main(int argc, char** argv) {
     std::printf("\n%d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
   }
-  check(haveCutoff && cutoff.min_value == 100.0 && cutoff.max_value == 8000.0 && cutoff.default_value == 900.0,
+  const double cMin = g_vintage ? 80.0 : 100.0, cMax = g_vintage ? 12000.0 : 8000.0, cDef = g_vintage ? 1200.0 : 900.0;
+  check(haveCutoff && cutoff.min_value == cMin && cutoff.max_value == cMax && cutoff.default_value == cDef,
         "parameter 'cutoff' exposed with range and default", std::to_string(nParams) + " param(s)");
 
   const double sr = 48000.0;

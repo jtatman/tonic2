@@ -1,5 +1,5 @@
 # Builds tonic2 (tests, tools) and the DPF plugins with the installed Visual Studio 2022, then runs ctest.
-# Output: build-win\bin\tonic2_poly.{vst3,clap,lv2}
+# Output: build-win\bin\tonic2_{poly,vintage}.{vst3,clap,lv2}
 # Usage:  powershell -ExecutionPolicy Bypass -File tools\build_windows.ps1 [-Config Release] [-NoTests]
 param(
   [string]$Config = "Release",

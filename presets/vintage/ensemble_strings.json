@@ -1,0 +1,19 @@
+{
+  "name": "Ensemble Strings",
+  "params": {
+    "cutoff": 2400,
+    "resonance": 0.1,
+    "env amount": 300,
+    "decay": 3.0,
+    "detune": 18,
+    "sub": 0.0,
+    "drive": 1.2,
+    "chorus": 1.0,
+    "space": 0.35,
+    "warmth": 0.3,
+    "punch": 0.15,
+    "weight": 0.2,
+    "air": 0.7,
+    "level": -4
+  }
+}

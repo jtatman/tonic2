@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### M11 Character II: dynamics and time effects
+- `dsp/vintage_dynamics.hpp`: `VcaCompressor` (true RMS), `OptoCompressor` (feedback, two-stage cell with
+  memory), `FetCompressor` (20 us - 1 ms attack, gain-reduction-dependent H2), `VariMuCompressor` (exponential
+  mu law, rising ratio); shared `DecoupledPeak` ballistics.
+- `dsp/vintage_time.hpp`: `Bbd` (simulated at its own clock: N/(2 fc) delay, ZOH, clock-tracking anti-alias and
+  reconstruction filters), `BbdChorus` (mausynth-rebuild settings), `BbdDelay`, `TapeDelay` (TapeStage record
+  path, wow and flutter, head band-limit), `SpringReverb` with `AllpassChain` dispersion.
+- `Compressor` now uses the smooth decoupled peak detector: release measures at its setting (+ attack),
+  fixing the 2x slow release (tonic2-7aw). Reverb decay is correct per octave band; the bench now quotes
+  octave-band RT60 (`rt60(..., bandHz)`), resolving tonic2-nx6.
+- 8 new bench devices; `vintage_tests` (15 checks, including the BBD chorus A/B); reference renders
+  `opto_saw_bursts`, `bbd_chorus_saw_side`, `tape_delay_clicks`, `spring_click`.
+
 ### M10 Character I: nonlinear stages and analog filters
 - `dsp/saturation.hpp`: first-order ADAA waveshaping (`AdaaShaper`) over four curves with closed-form
   antiderivatives (tanh, hard clip, asymmetric diode, bias-shifted triode); `Saturator` stage (drive, ADAA on/off,

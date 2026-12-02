@@ -16,6 +16,8 @@
 #include "../dsp/oversampling.hpp"
 #include "../dsp/reverb.hpp"
 #include "../dsp/saturation.hpp"
+#include "../dsp/vintage_dynamics.hpp"
+#include "../dsp/vintage_time.hpp"
 #include "measure.hpp"
 
 namespace tonic::analysis {
@@ -219,6 +221,59 @@ inline std::vector<BenchDevice> standardDevices(double sr) {
                    r->process(x, x, l, rr);
                    return l;
                  });
+               }});
+
+  // M11 vintage dynamics and time effects.
+  d.push_back({"vca-comp", "VCA compressor, true RMS (15 ms), -20 dB threshold, 4:1, hard knee", DeviceKind::Dynamics, [sr] {
+                 auto c = std::make_shared<dsp::VcaCompressor>();
+                 c->prepare(sr);
+                 c->setThreshold(-20); c->setRatio(4);
+                 return Processor([c](float x) { return c->process(x); });
+               }});
+  d.push_back({"opto-comp", "opto compressor (feedback), -20 dB threshold, peak reduction 2 (3:1)", DeviceKind::Dynamics, [sr] {
+                 auto c = std::make_shared<dsp::OptoCompressor>();
+                 c->prepare(sr);
+                 c->setThreshold(-20); c->setPeakReduction(2);
+                 return Processor([c](float x) { return c->process(x); });
+               }});
+  d.push_back({"fet-comp", "FET compressor, -20 dB, 4:1, 200 us / 100 ms, colour 0.5", DeviceKind::Dynamics, [sr] {
+                 auto c = std::make_shared<dsp::FetCompressor>();
+                 c->prepare(sr);
+                 c->setThreshold(-20); c->setRatio(4); c->setAttack(200e-6); c->setRelease(0.1); c->setColour(0.5);
+                 return Processor([c](float x) { return c->process(x); });
+               }});
+  d.push_back({"varimu-comp", "variable-mu compressor, -20 dB threshold, 20 dB per unit amplitude, 0.4 ms / 300 ms", DeviceKind::Dynamics, [sr] {
+                 auto c = std::make_shared<dsp::VariMuCompressor>();
+                 c->prepare(sr);
+                 c->setThreshold(-20); c->setSlope(20); c->setTimes(0.0004, 0.3);
+                 return Processor([c](float x) { return c->process(x); });
+               }});
+  d.push_back({"bbd-chorus", "BBD chorus, 2 x 1024 stages, 7 +/- 2.5 ms at 0.45 Hz, amount 1 (left out)", DeviceKind::Delay, [sr] {
+                 auto c = std::make_shared<dsp::BbdChorus>();
+                 c->prepare(sr);
+                 return Processor([c](float x) { float l = x, r = x; c->process(l, r); return l; });
+               }});
+  d.push_back({"bbd-delay", "BBD echo, 4096 stages, 250 ms (clock 8.2 kHz, bandwidth 3.3 kHz), no feedback, wet", DeviceKind::Delay,
+               [sr] {
+                 auto b = std::make_shared<dsp::BbdDelay>();
+                 b->prepare(sr);
+                 b->setTime(0.25);
+                 return Processor([b](float x) { return b->process(x); });
+               },
+               static_cast<int>(std::lround(0.25 * sr))});
+  d.push_back({"tape-delay", "tape delay, 300 ms, no feedback, wow 0.15 % at 0.6 Hz, flutter 0.04 % at 7 Hz, wet", DeviceKind::Delay,
+               [sr] {
+                 auto t = std::make_shared<dsp::TapeDelay>();
+                 t->prepare(sr);
+                 t->setTime(0.3);
+                 t->setDrive(1.5);
+                 return Processor([t](float x) { return t->process(x); });
+               },
+               static_cast<int>(std::lround(0.3 * sr))});
+  d.push_back({"spring", "spring reverb, 37 ms loop, 100 all-passes a -0.65, decay 2 s at 1 kHz, wet", DeviceKind::Reverb, [sr] {
+                 auto s = std::make_shared<dsp::SpringReverb>();
+                 s->prepare(sr);
+                 return Processor([s](float x) { return s->process(x); });
                }});
 
   auto crush = [sr](float bits) -> DeviceFactory {

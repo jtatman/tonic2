@@ -12,6 +12,8 @@
 #include "tonic/dsp/noise.hpp"
 #include "tonic/dsp/oscillator.hpp"
 #include "tonic/dsp/saturation.hpp"
+#include "tonic/dsp/vintage_dynamics.hpp"
+#include "tonic/dsp/vintage_time.hpp"
 
 namespace renders {
 
@@ -113,6 +115,42 @@ inline std::vector<float> tapeSaw() {
   return sawThrough(220.0, [&](float x, double t) { s.setDrive(1.0 + 5.0 * t); return s.process(0.7f * x); });
 }
 
+// M11 vintage dynamics and time effects.
+inline std::vector<float> optoSawBursts() {
+  OptoCompressor c;
+  c.prepare(kRate);
+  c.setThreshold(-24.0);
+  c.setPeakReduction(3.0);
+  return sawThrough(110.0, [&](float x, double t) { return c.process((t < 0.5 ? 0.9f : 0.2f) * x); });
+}
+
+inline std::vector<float> bbdChorusSaw() {
+  BbdChorus c;
+  c.prepare(kRate);
+  c.setRate(6.0);  // fast enough to sweep inside the render
+  return sawThrough(220.0, [&](float x, double) { float l = 0.5f * x, r = l; c.process(l, r); return l - r; });
+}
+
+inline std::vector<float> tapeDelayClicks() {
+  TapeDelay d;
+  d.prepare(kRate, 0.1);
+  d.setTime(0.02);
+  d.setFeedback(0.7);
+  d.setDrive(2.0);
+  std::vector<float> out(kFrames);
+  for (int i = 0; i < kFrames; ++i) out[i] = d.process(i % 1500 == 0 ? 0.8f : 0.f);
+  return out;
+}
+
+inline std::vector<float> springClick() {
+  SpringReverb s;
+  s.prepare(kRate);
+  s.setLength(0.02);
+  std::vector<float> out(kFrames);
+  for (int i = 0; i < kFrames; ++i) out[i] = s.process(i == 0 ? 1.f : 0.f);
+  return out;
+}
+
 // shiftTolerant: threshold-driven stage changes may land one sample earlier/later across math
 // libraries (last-bit exp/log differences), so each sample may match its neighbour in the reference.
 struct Named { std::string name; std::function<std::vector<float>()> fn; bool shiftTolerant = false; };
@@ -130,6 +168,10 @@ inline std::vector<Named> all() {
       {"diode_ladder_sweep", diodeLadderSweep},
       {"sallen_key_sweep", sallenKeySweep},
       {"tape_saw", tapeSaw},
+      {"opto_saw_bursts", optoSawBursts},
+      {"bbd_chorus_saw_side", bbdChorusSaw},
+      {"tape_delay_clicks", tapeDelayClicks},
+      {"spring_click", springClick},
   };
 }
 

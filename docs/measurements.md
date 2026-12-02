@@ -529,14 +529,14 @@ Static curve (1 kHz, settled):
 |-|-|-|-|-|-|-|-|-|-|-|-|
 | Out (dBFS) | -60.0 | -54.0 | -48.0 | -42.0 | -36.0 | -30.0 | -24.0 | -19.5 | -18.0 | -16.5 | -15.0 |
 
-Step -40 -> -6.0 dBFS: 10.5 dB gain reduction; attack 63 % / 90 %: 5.0 / 12.0 ms; release 63 % / 90 %: 191.0 / 321.0 ms.
+Step -40 -> -6.0 dBFS: 10.5 dB gain reduction; attack 63 % / 90 %: 5.0 / 12.0 ms; release 63 % / 90 %: 105.0 / 235.0 ms.
 
 Distortion, 1000.0 Hz tone:
 
 | Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
 |-|-|-|-|-|-|
 | -30.0 | 1.22e-06 | 3.24e-06 | -240.0 | -160.0 | -111.7 |
-| -6.0 | 0.000177 | 0.00018 | -240.0 | -116.5 | -168.5 |
+| -6.0 | 0.00102 | 0.00102 | -240.0 | -100.0 | -183.7 |
 
 Noise floor (silence in): -300.0 dBFS.
 
@@ -550,14 +550,14 @@ Static curve (1 kHz, settled):
 |-|-|-|-|-|-|-|-|-|-|-|-|
 | Out (dBFS) | -60.0 | -54.0 | -48.0 | -42.0 | -36.0 | -30.0 | -24.1 | -20.0 | -18.0 | -16.5 | -15.0 |
 
-Step -40 -> -6.0 dBFS: 10.5 dB gain reduction; attack 63 % / 90 %: 20.0 / 46.0 ms; release 63 % / 90 %: 496.0 / 809.0 ms.
+Step -40 -> -6.0 dBFS: 10.5 dB gain reduction; attack 63 % / 90 %: 20.0 / 46.0 ms; release 63 % / 90 %: 269.0 / 589.0 ms.
 
 Distortion, 1000.0 Hz tone:
 
 | Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
 |-|-|-|-|-|-|
 | -30.0 | 1.22e-06 | 3.24e-06 | -240.0 | -160.0 | -111.7 |
-| -6.0 | 3.84e-05 | 0.0105 | -135.2 | -130.2 | -5.6 |
+| -6.0 | 0.000101 | 0.000208 | -160.4 | -120.1 | -40.3 |
 
 Noise floor (silence in): -300.0 dBFS.
 
@@ -600,7 +600,149 @@ Latency (impulse peak): 12000 frames (kernel reports 12000). Noise floor (silenc
 
 FDN reverb, size 0.5, decay 1.8 s, damping 8 kHz, fully wet (left) (reverb).
 
-RT60 (T30, broadband): 1.60 s.
+RT60 (T30) by octave band:
+
+| 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | broadband |
+|-|-|-|-|-|-|-|
+| 1.83 s | 1.79 s | 1.79 s | 1.72 s | 1.56 s | 1.25 s | 1.60 s |
+
+Noise floor (silence in): -300.0 dBFS.
+
+## vca-comp
+
+VCA compressor, true RMS (15 ms), -20 dB threshold, 4:1, hard knee (dynamics).
+
+Static curve (1 kHz, settled):
+
+| In (dBFS) | -60.0 | -54.0 | -48.0 | -42.0 | -36.0 | -30.0 | -24.0 | -18.0 | -12.0 | -6.0 | 0.0 |
+|-|-|-|-|-|-|-|-|-|-|-|-|
+| Out (dBFS) | -60.0 | -54.0 | -48.0 | -42.0 | -36.0 | -30.0 | -24.0 | -18.0 | -15.7 | -14.2 | -12.7 |
+
+Step -40 -> -6.0 dBFS: 8.2 dB gain reduction; attack 63 % / 90 %: 8.0 / 23.0 ms; release 63 % / 90 %: 24.0 / 34.0 ms.
+
+Distortion, 1000.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -30.0 | 1.22e-06 | 3.24e-06 | -240.0 | -160.0 | -111.7 |
+| -6.0 | 0.0997 | 0.0997 | -191.0 | -60.0 | -130.6 |
+
+Noise floor (silence in): -300.0 dBFS.
+
+## opto-comp
+
+opto compressor (feedback), -20 dB threshold, peak reduction 2 (3:1) (dynamics).
+
+Static curve (1 kHz, settled):
+
+| In (dBFS) | -60.0 | -54.0 | -48.0 | -42.0 | -36.0 | -30.0 | -24.0 | -18.0 | -12.0 | -6.0 | 0.0 |
+|-|-|-|-|-|-|-|-|-|-|-|-|
+| Out (dBFS) | -60.0 | -54.0 | -48.0 | -42.0 | -36.0 | -30.0 | -24.0 | -19.2 | -16.7 | -14.3 | -11.9 |
+
+Step -40 -> -6.0 dBFS: 8.6 dB gain reduction; attack 63 % / 90 %: 4.0 / 7.0 ms; release 63 % / 90 %: 98.0 / 552.0 ms.
+
+Distortion, 1000.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -30.0 | 1.22e-06 | 3.24e-06 | -240.0 | -160.0 | -111.7 |
+| -6.0 | 0.00174 | 0.935 | -97.2 | -100.2 | 2.9 |
+
+Noise floor (silence in): -300.0 dBFS.
+
+## fet-comp
+
+FET compressor, -20 dB, 4:1, 200 us / 100 ms, colour 0.5 (dynamics).
+
+Static curve (1 kHz, settled):
+
+| In (dBFS) | -60.0 | -54.0 | -48.0 | -42.0 | -36.0 | -30.0 | -24.0 | -18.0 | -12.0 | -6.0 | 0.0 |
+|-|-|-|-|-|-|-|-|-|-|-|-|
+| Out (dBFS) | -60.0 | -54.0 | -48.0 | -42.0 | -36.0 | -30.0 | -24.0 | -19.6 | -18.0 | -16.5 | -15.0 |
+
+Step -40 -> -6.0 dBFS: 10.3 dB gain reduction; attack 63 % / 90 %: 1.0 / 1.0 ms; release 63 % / 90 %: 97.0 / 232.0 ms.
+
+Distortion, 1000.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -30.0 | 1.68e-06 | 0.000287 | -164.0 | -157.8 | -5.8 |
+| -6.0 | 2.63 | 2.63 | -31.6 | -72.7 | 40.8 |
+
+Noise floor (silence in): -300.0 dBFS.
+
+## varimu-comp
+
+variable-mu compressor, -20 dB threshold, 20 dB per unit amplitude, 0.4 ms / 300 ms (dynamics).
+
+Static curve (1 kHz, settled):
+
+| In (dBFS) | -60.0 | -54.0 | -48.0 | -42.0 | -36.0 | -30.0 | -24.0 | -18.0 | -12.0 | -6.0 | 0.0 |
+|-|-|-|-|-|-|-|-|-|-|-|-|
+| Out (dBFS) | -60.0 | -54.0 | -48.0 | -42.0 | -36.0 | -30.0 | -24.0 | -18.5 | -15.0 | -14.0 | -18.0 |
+
+Step -40 -> -6.0 dBFS: 8.0 dB gain reduction; attack 63 % / 90 %: 1.0 / 1.0 ms; release 63 % / 90 %: 216.0 / 393.0 ms.
+
+Distortion, 1000.0 Hz tone:
+
+| Level (dBFS) | THD (%) | THD+N (%) | H2 (dB) | H3 (dB) | even/odd (dB) |
+|-|-|-|-|-|-|
+| -30.0 | 1.22e-06 | 3.24e-06 | -240.0 | -160.0 | -111.7 |
+| -6.0 | 0.00406 | 0.00407 | -240.0 | -88.1 | -198.2 |
+
+Noise floor (silence in): -300.0 dBFS.
+
+## bbd-chorus
+
+BBD chorus, 2 x 1024 stages, 7 +/- 2.5 ms at 0.45 Hz, amount 1 (left out) (delay).
+
+Gain (dB) at -12.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| 1.15 | -3.55 | -4.58 | -1.22 | -9.70 | 1.10 | -4.14 | -4.30 | -3.59 | -3.75 |
+
+Peak 2.56 dB at 190.3 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Latency (impulse peak): 0 frames (kernel reports 0). Noise floor (silence in): -300.0 dBFS.
+
+## bbd-delay
+
+BBD echo, 4096 stages, 250 ms (clock 8.2 kHz, bandwidth 3.3 kHz), no feedback, wet (delay).
+
+Gain (dB) at -12.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| -0.00 | -0.00 | -0.00 | -0.01 | -0.06 | -0.30 | -2.01 | -14.06 | -74.11 | -98.20 |
+
+Peak -0.00 dB at 20.0 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Latency (impulse peak): 12005 frames (kernel reports 12000). Noise floor (silence in): -300.0 dBFS.
+
+## tape-delay
+
+tape delay, 300 ms, no feedback, wow 0.15 % at 0.6 Hz, flutter 0.04 % at 7 Hz, wet (delay).
+
+Gain (dB) at -12.0 dBFS:
+
+| 31.5 Hz | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|-|-|-|-|-|-|-|-|-|-|
+| -11.92 | -2.95 | -0.56 | -0.41 | -0.62 | -1.47 | -4.80 | -26.53 | -25.44 | -48.19 |
+
+Peak -0.37 dB at 201.6 Hz. (Table values between measured points are interpolated in log frequency.)
+
+Latency (impulse peak): 14456 frames (kernel reports 14400). Noise floor (silence in): -300.0 dBFS.
+
+## spring
+
+spring reverb, 37 ms loop, 100 all-passes a -0.65, decay 2 s at 1 kHz, wet (reverb).
+
+RT60 (T30) by octave band:
+
+| 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | broadband |
+|-|-|-|-|-|-|-|
+| 2.05 s | 2.05 s | 2.04 s | 1.99 s | 1.76 s | 1.27 s | 1.91 s |
 
 Noise floor (silence in): -300.0 dBFS.
 

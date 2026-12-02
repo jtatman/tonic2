@@ -55,7 +55,7 @@ double t60(const std::vector<double>& h) {
     n += 1; sx += x; sy += db; sxx += x * x; sxy += x * db;
   }
   const double slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
-  return -60.0 / slope;
+  return slope < 0.0 ? -60.0 / slope : 0.0;
 }
 
 double hfRatio(const std::vector<double>& h) {  // first-difference (high-pass) energy / total

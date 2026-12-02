@@ -159,7 +159,7 @@ build/tonic2_golden --update tests/golden   # only for an intentional change to 
 ## Architecture Overview
 
 - Design: `docs/phase1-core-design.md` in the Tonic repo (branch `phase1-design`).
-- Layers (bottom up): DSP kernels (`include/tonic/dsp`, M1; character blocks `saturation.hpp`, `analog_filters.hpp`, M10) -> graph builder / compiled graph
+- Layers (bottom up): DSP kernels (`include/tonic/dsp`, M1; character blocks `saturation.hpp`, `analog_filters.hpp`, M10; `vintage_dynamics.hpp`, `vintage_time.hpp`, M11) -> graph builder / compiled graph
   (`include/tonic/graph`, M2) and engine with lock-free graph swap (`include/tonic/engine`, M2) ->
   parameters, macros, note events as per-sample control buffers + offline render/WAV (`include/tonic/render`, M3) ->
   patching syntax over signal nodes (`include/tonic/dsl`, `graph/signal_nodes.hpp`, M4) ->

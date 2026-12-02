@@ -360,8 +360,10 @@ build/tonic2_fxinfer dry.wav wet.wav --json chain.json   # any PCM 16/24/32 or f
 build/tonic2_fxinfer --eval 16 --first 2000             # synthetic held-out evaluation (Markdown)
 ```
 
-The intended source of `dry.wav` is vitalgen: the clean render of the fitted synth patch beside the
-separated stem (tracked as `tonic2-47j.1`). The held-out results are in [docs/fxinfer.md](docs/fxinfer.md).
+vitalgen calls it with `--fx`: it renders the fitted Vital patch over a window of the transcribed notes and
+passes that and the same window of the stem, then stores the chain and a `confidence` score (the share of
+the difference explained) in its manifest. See "Effects inference with tonic2" in vitalgen's README. The
+held-out results are in [docs/fxinfer.md](docs/fxinfer.md).
 
 ## Sound matching (`include/tonic/analysis/`, `tools/match.cpp`)
 

@@ -308,10 +308,26 @@ inline Timing envelopeTimes(const DeviceFactory& make, double sr, double lowDb =
 // ---- reverb ----------------------------------------------------------------------------------------
 
 // RT60 from the impulse response: Schroeder backward integration, line fit from -5 to -35 dB (T30).
-inline double rt60(const DeviceFactory& make, double sr, double seconds = 8.0) {
+// RT60 by Schroeder backward integration and a T30 fit (-5 to -35 dB). With bandHz > 0 the impulse
+// response is first filtered to an octave band around bandHz (two cascaded TPT band-passes, Q sqrt 2):
+// the reverb convention is to quote low/mid-band decay, since highs usually decay faster.
+inline double rt60(const DeviceFactory& make, double sr, double seconds = 8.0, double bandHz = 0.0) {
   std::vector<float> in(static_cast<size_t>(seconds * sr), 0.f);
   in[0] = 1.f;
-  const auto ir = runDevice(make, in);
+  auto ir = runDevice(make, in);
+  if (bandHz > 0.0) {
+    const double g = std::tan(3.14159265358979323846 * std::min(bandHz, 0.45 * sr) / sr), k = 1.0 / 1.41421356;
+    const double a1 = 1.0 / (1.0 + g * (g + k)), a2 = g * a1, a3 = g * a2;
+    for (int pass = 0; pass < 2; ++pass) {
+      double s1 = 0, s2 = 0;
+      for (auto& x : ir) {
+        const double v3 = x - s2, v1 = a1 * s1 + a2 * v3, v2 = s2 + a2 * s1 + a3 * v3;
+        s1 = 2 * v1 - s1;
+        s2 = 2 * v2 - s2;
+        x = static_cast<float>(k * v1);  // unity gain at the centre
+      }
+    }
+  }
   std::vector<double> e(ir.size());
   double acc = 0;
   for (size_t i = ir.size(); i-- > 0;) { acc += double(ir[i]) * ir[i]; e[i] = acc; }

@@ -91,9 +91,9 @@ void testDynamics() {
   const auto hard = envelopeTimes(dev("compressor").make, kSr), soft = envelopeTimes(dev("compressor-soft").make, kSr);
   check(std::fabs(hard.attack63Ms - 5.0) < 1.5 && std::fabs(soft.attack63Ms - 20.0) < 3.0, "compressor attack: 63 % of the gain change at the set time",
         fmt(hard.attack63Ms) + " ms (5 set), " + fmt(soft.attack63Ms) + " ms (20 set)");
-  // Known offset (tracked): release takes about twice the set time to recover 63 % of the gain change.
-  check(hard.release63Ms > 1.5 * 100.0 && hard.release63Ms < 2.5 * 100.0 && soft.release63Ms > 1.5 * 250.0 && soft.release63Ms < 2.5 * 250.0,
-        "compressor release: currently ~2x the set time to 63 % (known calibration offset)",
+  // Smooth decoupled peak detector: release tau_R, then the attack smoother, so 63 % at about tau_R + tau_A.
+  check(std::fabs(hard.release63Ms / 105.0 - 1.0) < 0.05 && std::fabs(soft.release63Ms / 270.0 - 1.0) < 0.05,
+        "compressor release: 63 % recovery at release + attack (105 / 270 ms)",
         fmt(hard.release63Ms) + " ms (100 set), " + fmt(soft.release63Ms) + " ms (250 set)");
 
   const BenchDevice bw = dev("brickwall");
@@ -115,9 +115,13 @@ void testTimeAndLoFi() {
   check(impulseLatency(d.make, kSr) == d.reportedLatency && std::fabs(g) < 0.01, "delay line: exactly 250 ms, unity gain",
         std::to_string(impulseLatency(d.make, kSr)) + " frames, " + fmt(g) + " dB");
 
-  // Known offset (tracked): broadband RT60 reads about 11 % short of the decay setting.
-  const double t60 = rt60(dev("reverb").make, kSr);
-  check(t60 > 0.8 * 1.8 && t60 < 1.05 * 1.8, "reverb decay 1.8 s: RT60 within 20 % (currently ~11 % short)", fmt(t60) + " s");
+  // Decay is the low/mid-band RT60; damping (and the top octaves of a white impulse) decay faster, so the
+  // broadband figure reads short by design.
+  const double b250 = rt60(dev("reverb").make, kSr, 8.0, 250.0), b500 = rt60(dev("reverb").make, kSr, 8.0, 500.0),
+               b4k = rt60(dev("reverb").make, kSr, 8.0, 4000.0);
+  check(std::fabs(b250 / 1.8 - 1.0) < 0.03 && std::fabs(b500 / 1.8 - 1.0) < 0.03 && b4k < 0.8 * b500,
+        "reverb decay 1.8 s: 250 / 500 Hz octave RT60 within 3 %, 4 kHz shorter (8 kHz damping)",
+        fmt(b250) + " / " + fmt(b500) + " s, 4 kHz " + fmt(b4k) + " s, broadband " + fmt(rt60(dev("reverb").make, kSr)) + " s");
 
   for (int bits : {8, 12}) {
     const auto h = harmonics(dev("crush-" + std::to_string(bits) + "bit").make, kSr, 1000.0, -0.1);

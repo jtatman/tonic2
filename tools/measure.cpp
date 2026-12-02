@@ -92,7 +92,9 @@ void measure(const BenchDevice& d, double sr) {
       responseTable(d, sr, -12.0, d.reportedLatency / sr + 0.1);
       break;
     case DeviceKind::Reverb:
-      std::printf("RT60 (T30, broadband): %s s.\n\n", f2(rt60(d.make, sr)).c_str());
+      std::printf("RT60 (T30) by octave band:\n\n| 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | broadband |\n|-|-|-|-|-|-|-|\n|");
+      for (double b : {125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0}) std::printf(" %s s |", f2(rt60(d.make, sr, 8.0, b)).c_str());
+      std::printf(" %s s |\n\n", f2(rt60(d.make, sr)).c_str());
       break;
     case DeviceKind::LoFi: {
       const auto h = harmonics(d.make, sr, 1000.0, -0.1);

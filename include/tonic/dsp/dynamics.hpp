@@ -1,8 +1,12 @@
 // Feed-forward compressor / limiter with a log-domain gain computer.
-// Detector: peak envelope of |x| (instant attack, decays at the release rate) in dB, so the gain computer
-// sees the waveform's peak level rather than every half-cycle dip. Static curve: threshold, ratio, quadratic soft knee. The resulting gain
-// reduction (dB, >= 0) is smoothed by a one-pole with separate attack (reduction rising) and release
-// coefficients, then converted to a linear gain together with makeup. Use ratio ~1000 for limiting.
+// Static curve on the instantaneous level |x| in dB: threshold, ratio, quadratic soft knee, giving a target
+// gain reduction r (dB, >= 0). Ballistics are the "smooth decoupled peak detector" in the gain-reduction
+// domain (Giannoulis, Massberg and Reiss, JAES 2012):
+//     p = max(r, aR p + (1 - aR) r)        release: p holds each peak and decays towards r with tau_R
+//     g = aA g + (1 - aA) p                 attack: one-pole with tau_A
+// so a step up reaches 63 % of its gain change at the attack time, and a step down releases with tau_R
+// followed by the attack smoother: 63 % recovery at about tau_R + tau_A. Holding peaks in the reduction
+// domain also stops the gain following every half-cycle. Use ratio ~1000 for limiting.
 #pragma once
 
 #include <algorithm>
@@ -19,7 +23,7 @@ struct Compressor {
     setRelease(release_);
     reset();
   }
-  void reset() { reductionDb_ = 0.0f; env_ = 0.0f; }
+  void reset() { reductionDb_ = 0.0f; peakDb_ = 0.0f; }
   void setThreshold(float db) { threshold_ = db; }
   void setRatio(float ratio) { ratio_ = std::max(ratio, 1.0f); }
   void setKnee(float db) { knee_ = std::max(db, 0.0f); }
@@ -42,8 +46,7 @@ struct Compressor {
 
   // Linear gain for an external detector value (linear magnitude); advances the smoother.
   float gainFor(float detector) {
-    env_ = std::max(detector, env_ * releaseCoef_);  // peak envelope
-    const float over = gainToDb(env_) - threshold_;
+    const float over = gainToDb(detector) - threshold_;
     const float slope = 1.0f / ratio_ - 1.0f;  // <= 0
     float target;                              // gain reduction in dB, >= 0
     if (2.0f * over < -knee_ || (knee_ <= 0.0f && over <= 0.0f)) target = 0.0f;  // hard knee: no 0/0 at threshold
@@ -51,8 +54,8 @@ struct Compressor {
       const float x = over + knee_ * 0.5f;
       target = -slope * x * x / (2.0f * knee_);
     } else target = -slope * over;
-    const float c = target > reductionDb_ ? attackCoef_ : releaseCoef_;
-    reductionDb_ = c * reductionDb_ + (1.0f - c) * target;
+    peakDb_ = std::max(target, releaseCoef_ * peakDb_ + (1.0f - releaseCoef_) * target);
+    reductionDb_ = attackCoef_ * reductionDb_ + (1.0f - attackCoef_) * peakDb_;
     return dbToGain(makeup_ - reductionDb_);
   }
   float gainReductionDb() const { return reductionDb_; }
@@ -66,11 +69,11 @@ struct Compressor {
   float threshold_ = -18.0f, ratio_ = 2.0f, knee_ = 0.0f, makeup_ = 0.0f;
   float attack_ = 0.005f, release_ = 0.1f;
   float attackCoef_ = coef(0.005f), releaseCoef_ = coef(0.1f);
-  float reductionDb_ = 0.0f, env_ = 0.0f;
+  float reductionDb_ = 0.0f, peakDb_ = 0.0f;
 
  public:
   // Graph swap: continue the detector and gain reduction, so a held signal does not pump.
-  void adoptState(const Compressor& o) { reductionDb_ = o.reductionDb_; env_ = o.env_; }
+  void adoptState(const Compressor& o) { reductionDb_ = o.reductionDb_; peakDb_ = o.peakDb_; }
 };
 
 }  // namespace tonic::dsp

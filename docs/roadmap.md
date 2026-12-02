@@ -1,6 +1,6 @@
 # tonic2 roadmap
 
-Status: 2026-12-01. M8 is done (v0.1.0), M9-M13 are done; next is M14. This replaces the open-ended "what next" lists: everything below is sorted into
+Status: 2026-12-01. M8 is done (v0.1.0) and M9-M14 are done: every milestone in this plan is complete. This replaces the open-ended "what next" lists: everything below is sorted into
 needs, wants and nice-to-haves, and grouped into milestones with exit criteria. Milestones M1-M7 (the
 Phase 1 core) are done; this document starts at M8. Beads epics track each milestone.
 
@@ -134,7 +134,7 @@ Each milestone ends with CI green, tests and measurements for everything new, do
 | **M11 Character II: dynamics and time** (done) | VCA (RMS), opto (feedback, program-dependent release), FET (fast, coloured), vari-mu compressors; clocked BBD line, BBD chorus and echo; tape delay with wow/flutter; dispersive spring reverb (`dsp/vintage_dynamics.hpp`, `dsp/vintage_time.hpp`); compressor release and reverb RT60 calibration resolved | `vintage_tests`: static laws, ballistics, BBD delay/response/clock images, wow FM, spring dispersion and 1 kHz RT60 against their formulas; BBD chorus A/B vs `mausynth-rebuild` (delay sweep within 0.08 ms); four reference renders. Tape hysteresis moved to M12 |
 | **M12 Vintage voice and channel strip** (done) | graph nodes and DSL calls for every character block (`graph/character_nodes.hpp`, `dsl/character.hpp`); **Tonic Vintage** plugin (Sallen-Key + triode voices, BBD chorus, spring, console strip: transformer, passive EQ, opto, tape); ten presets in `presets/vintage/` | `character_nodes_tests` (wiring = kernels, latency, swap carry); `preset_bank_tests` plays every preset; CLAP host test and songengine VST3 host render pass; CPU budget in docs/cpu.md (`tonic2_cpu`). Tape hysteresis left as a backlog item |
 | **M13 Effects inference** (done) | `analysis/fxinfer.hpp`, `tonic2_fxinfer`: chain template over our blocks, impulse-response deconvolution (echo taps), lag screening, greedy CMA-ES structure search with control refits and pruning; synthetic dataset (dry phrases x random chains); `readWav` for real stems | held-out (docs/fxinfer.md, 16 chains): saturation type 13/16, compressor 14/16, echo presence 15/16, space 16/16, EQ 1.9 dB, echo time 2 ms; `fxinfer_tests`. vitalgen hand-off (`tonic2-47j.1`) needs a change in that repo |
-| **M14 Variations** | morph, breed, inpaint in parameter space, exposed in the UI | variants stay within measured bounds of the source; listening notes |
+| **M14 Variations** (done) | `engine/variations.hpp` (mutate, morph, breed, inpaint draw; knob coordinates, deterministic), `analysis/variations.hpp` (feature bounds, vary with step shrinking, inpaint with bisection repair, hull checks for morph and breed), `tonic2_vary`, VARY / UNDO in the plugin UI | `variations_tests`: variants re-measured inside every bound, extreme variant rejected (ratio 6.4), locks bit-exact; listening notes from lfm3-omni in docs/variations.md (character and envelope agree; its tone labels are unreliable) |
 
 Back burner (kept working, not extended): text-to-patch agent and benchmark, neural node, DDSP voice,
 ports, WASM, hardware target, genre recognition.

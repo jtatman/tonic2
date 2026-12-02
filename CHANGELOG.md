@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### M14 Variations
+- `engine/variations.hpp`: `mutate`, `morph`, `breed`, `resampleUnlocked` in knob coordinates, portable
+  seeded RNG, `defaultLocks` (gain-like parameters) and `lockByName`.
+- `analysis/variations.hpp`: `FeatureBounds` / `boundsRatio` over the audio features, `vary` (rejection
+  sampling with a shrinking step), `inpaint` (random redraw pulled back by bisection to the farthest point
+  inside the bounds), `morphMeasured` / `breedMeasured` (hull of both parents), `presetSpec`.
+- `tonic2_vary` (Markdown report, presets, optional WAVs) and `tools/listening_notes.py` (lfm3-omni
+  descriptions); docs/variations.md.
+- Plugin UI: VARY (Shift: bigger) and UNDO buttons; hover readout moved to the subtitle row.
+- `variations_tests`.
+
 ### M13 Effects inference
 - `analysis/fxinfer.hpp`: estimate a processing chain (EQ, saturation, compressor, echo, space, each one of
   this library's blocks or empty) from a dry / processed pair. Impulse response by regularised deconvolution,

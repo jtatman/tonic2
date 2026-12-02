@@ -341,6 +341,29 @@ Findings so far: compressor release takes about twice its set time to recover 63
 (attack matches exactly) and the reverb's broadband RT60 reads about 11 % short of its decay setting; both
 are tracked for the dynamics and time-effects milestone.
 
+## Variations (M14, `include/tonic/engine/variations.hpp`, `include/tonic/analysis/variations.hpp`)
+
+New presets near an existing one, kept close to its sound by measurement. All operations work in each
+setting's knob coordinate (log for log parameters) and are deterministic per seed. Gain-like settings
+(level, input, output) are locked by default.
+
+- **vary:** random steps (10–25 % of knob travel). A variant is kept only if its rendered sound stays
+  within bounds of the source: level ±3 dB, brightness ±0.5 octave, band balance, attack, sustain, tail.
+- **inpaint:** keep chosen settings (`--lock cutoff,resonance`) and redraw the rest anywhere in range.
+  A draw that sounds too different is pulled back toward the source to the farthest point inside the bounds.
+- **breed, morph:** a mix of two presets, or points between them, checked against both parents' range.
+
+```bash
+build/tonic2_vary --demo vintage --preset presets/vintage/velvet_pad.json --count 8 --out variants --wav
+build/tonic2_vary --demo vintage --preset a.json --mode inpaint --lock cutoff,resonance
+build/tonic2_vary --demo vintage --preset a.json --with b.json --mode morph --count 5
+python tools/listening_notes.py variants      # descriptions from the local audio model (lfm3-omni)
+```
+
+In the plugins, **VARY** applies a quick 10 % variation (Shift: 25 %) as ordinary parameter edits, and
+**UNDO** steps back, up to 32 levels. The plugin can't render to check the sound, so bounded variants come
+from `tonic2_vary` and are loaded with LOAD. Results and listening notes: [docs/variations.md](docs/variations.md).
+
 ## Effects inference (M13, `include/tonic/analysis/fxinfer.hpp`, `tools/fxinfer.cpp`)
 
 Given a dry signal and the same signal after unknown processing, `inferChain` estimates the processing as a

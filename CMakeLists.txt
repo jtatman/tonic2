@@ -115,6 +115,18 @@ if(TONIC2_BUILD_TESTS)
   target_link_libraries(tonic2_fxinfer PRIVATE tonic2 Threads::Threads)
   target_compile_options(tonic2_fxinfer PRIVATE ${TONIC2_WARN})
 
+  add_executable(tonic2_variations_tests tests/variations_tests.cpp)
+  target_link_libraries(tonic2_variations_tests PRIVATE tonic2 Threads::Threads)
+  target_include_directories(tonic2_variations_tests PRIVATE examples)
+  target_compile_options(tonic2_variations_tests PRIVATE ${TONIC2_WARN})
+  target_compile_definitions(tonic2_variations_tests PRIVATE TONIC2_PRESET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/presets")
+  add_test(NAME variations_tests COMMAND tonic2_variations_tests)
+
+  add_executable(tonic2_vary tools/vary.cpp)
+  target_link_libraries(tonic2_vary PRIVATE tonic2 Threads::Threads)
+  target_include_directories(tonic2_vary PRIVATE examples)
+  target_compile_options(tonic2_vary PRIVATE ${TONIC2_WARN})
+
   add_executable(tonic2_cpu tools/cpu.cpp)
   target_link_libraries(tonic2_cpu PRIVATE tonic2)
   target_include_directories(tonic2_cpu PRIVATE examples)

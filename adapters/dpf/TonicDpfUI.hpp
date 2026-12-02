@@ -6,8 +6,11 @@
 //   DETAIL  every visible parameter as a slider.
 //
 // Mouse: drag a knob vertically (Shift = fine), drag or click a slider, scroll to nudge, double-click or
-// right-click to reset to the default. Header buttons: SAVE / LOAD (presets), LEARN (MIDI learn) and
-// DETAIL/MAIN (pages).
+// right-click to reset to the default. Header buttons: VARY / UNDO (variations), SAVE / LOAD (presets),
+// LEARN (MIDI learn) and DETAIL/MAIN (pages).
+// VARY moves every parameter except gain-like ones by a deterministic random step of 10 % of its knob travel
+// (Shift-click: 25 %), as ordinary edits; UNDO steps back (32 levels). Variants measured to stay within
+// bounds of the source's sound come from the offline tool tonic2_vary and load with LOAD.
 // Presets are JSON ({"name": ..., "params": {...}}, tonic/engine/preset.hpp): LOAD applies every value as an
 // ordinary parameter edit, so the host records it like automation; SAVE writes the current values.
 // Requires DISTRHO_UI_FILE_BROWSER (without it the two buttons are hidden).
@@ -28,6 +31,7 @@
 
 #include "DistrhoUI.hpp"
 #include "TonicDpfPlugin.hpp"
+#include "tonic/engine/variations.hpp"
 #include "tonic/engine/preset.hpp"
 #include "tonic/ui/ccmap.hpp"
 #include "tonic/dsl/patch.hpp"
@@ -81,6 +85,10 @@ class TonicDpfUI : public UI {
       box(kLoadX, 16, kSmallW, 30, hoverLoad_ ? kInk : kPanel, 6);
       label(kLoadX + kSmallW / 2, 31, "LOAD", 12, hoverLoad_ ? kPanel : kInk, ALIGN_CENTER | ALIGN_MIDDLE);
     }
+    box(kVaryX, 16, kSmallW, 30, hoverVary_ ? kInk : kPanel, 6);
+    label(kVaryX + kSmallW / 2, 31, "VARY", 12, hoverVary_ ? kPanel : kInk, ALIGN_CENTER | ALIGN_MIDDLE);
+    box(kUndoX, 16, kSmallW, 30, undo_.empty() ? kEmpty : (hoverUndo_ ? kInk : kPanel), 6);
+    label(kUndoX + kSmallW / 2, 31, "UNDO", 12, undo_.empty() ? kMute : (hoverUndo_ ? kPanel : kInk), ALIGN_CENTER | ALIGN_MIDDLE);
     box(kW - 120, 16, 96, 30, hoverButton_ ? kInk : kPanel, 6);
     label(kW - 72, 31, detail_ ? "MAIN" : "DETAIL", 12, hoverButton_ ? kPanel : kInk, ALIGN_CENTER | ALIGN_MIDDLE);
     box(kW - 228, 16, 96, 30, learnMode_ ? kAccent[0] : (hoverLearn_ ? kInk : kPanel), 6);
@@ -89,7 +97,7 @@ class TonicDpfUI : public UI {
     if (!learnMode_ && show >= 0 && ctls_[show].param >= 0) {
       const auto& spec = layout_.params[static_cast<size_t>(ctls_[show].param)];
       const std::string t = upper(spec.name) + "  " + tonic::ui::formatValue(spec, values_[static_cast<size_t>(ctls_[show].param)]);
-      label(kHasFileBrowser ? kSaveX - 12 : kW - 244, 31, t, 12, kAccent[0], ALIGN_RIGHT | ALIGN_MIDDLE);
+      label(kW - 24, 58, t, 12, kAccent[0], ALIGN_RIGHT | ALIGN_MIDDLE);
     }
     for (size_t i = 0; i < ctls_.size(); ++i) {
       const bool hot = static_cast<int>(i) == active_ || static_cast<int>(i) == hover_;
@@ -104,6 +112,8 @@ class TonicDpfUI : public UI {
     const float mx = static_cast<float>(ev.pos.getX()) / s, my = static_cast<float>(ev.pos.getY()) / s;
     if (ev.press) status_.clear();
     if (ev.press && inButton(mx, my)) { detail_ = !detail_; hover_ = active_ = -1; repaint(); return true; }
+    if (ev.press && ev.button == 1 && inVaryButton(mx, my)) { vary((ev.mod & kModifierShift) != 0); return true; }
+    if (ev.press && ev.button == 1 && inUndoButton(mx, my)) { undoVary(); return true; }
     if (ev.press && ev.button == 1 && (inLoadButton(mx, my) || inSaveButton(mx, my))) {
       openPresetBrowser(inSaveButton(mx, my));
       return true;
@@ -168,8 +178,9 @@ class TonicDpfUI : public UI {
     if (active_ < 0) {
       const int h = hit(mx, my);
       const bool hb = inButton(mx, my), hl = inLearnButton(mx, my), hs = inSaveButton(mx, my), ho = inLoadButton(mx, my);
-      if (h != hover_ || hb != hoverButton_ || hl != hoverLearn_ || hs != hoverSave_ || ho != hoverLoad_) {
-        hover_ = h; hoverButton_ = hb; hoverLearn_ = hl; hoverSave_ = hs; hoverLoad_ = ho;
+      const bool hv = inVaryButton(mx, my), hu = inUndoButton(mx, my);
+      if (h != hover_ || hb != hoverButton_ || hl != hoverLearn_ || hs != hoverSave_ || ho != hoverLoad_ || hv != hoverVary_ || hu != hoverUndo_) {
+        hover_ = h; hoverButton_ = hb; hoverLearn_ = hl; hoverSave_ = hs; hoverLoad_ = ho; hoverVary_ = hv; hoverUndo_ = hu;
         repaint();
       }
       return false;
@@ -232,6 +243,7 @@ class TonicDpfUI : public UI {
   static constexpr bool kHasFileBrowser = false;
 #endif
   static constexpr float kSmallW = 64.f, kLoadX = kW - 228 - 12 - kSmallW, kSaveX = kLoadX - 8 - kSmallW;
+  static constexpr float kUndoX = (kHasFileBrowser ? kSaveX : kW - 228) - 16 - kSmallW, kVaryX = kUndoX - 8 - kSmallW;
 
   const tonic::engine::ParamSpec& spec(int p) const { return layout_.params[static_cast<size_t>(p)]; }
   float norm(int p) const { return tonic::ui::toNormalized(spec(p), values_[static_cast<size_t>(p)]); }
@@ -315,6 +327,30 @@ class TonicDpfUI : public UI {
     return -1;
   }
   static bool inButton(float x, float y) { return x >= kW - 120 && x < kW - 24 && y >= 16 && y < 46; }
+  static bool inVaryButton(float x, float y) { return x >= kVaryX && x < kVaryX + kSmallW && y >= 16 && y < 46; }
+  static bool inUndoButton(float x, float y) { return x >= kUndoX && x < kUndoX + kSmallW && y >= 16 && y < 46; }
+
+  // VARY: a deterministic mutation of every parameter except gain-like ones (tonic/engine/variations.hpp),
+  // 10 % of each knob's travel (shift: 25 %), entered as ordinary edits so the host records them. The plugin
+  // cannot render to check the sound, so bounded variants come from tonic2_vary; this is the quick one.
+  void vary(bool bigger) {
+    if (undo_.size() >= 32) undo_.erase(undo_.begin());
+    undo_.push_back(values_);
+    const auto next = tonic::engine::mutate(layout_, values_, bigger ? 0.25 : 0.10, varySeed_++, tonic::engine::defaultLocks(layout_));
+    for (size_t i = 0; i < next.size(); ++i)
+      if (next[i] != values_[i]) commit(static_cast<int>(i), next[i]);
+    status_ = std::string(bigger ? "bigger variation " : "variation ") + std::to_string(varySeed_ - 1) + " (UNDO to step back)";
+    repaint();
+  }
+  void undoVary() {
+    if (undo_.empty()) { status_ = "nothing to undo"; repaint(); return; }
+    const auto prev = undo_.back();
+    undo_.pop_back();
+    for (size_t i = 0; i < prev.size() && i < values_.size(); ++i)
+      if (prev[i] != values_[i]) commit(static_cast<int>(i), prev[i]);
+    status_ = "undone (" + std::to_string(undo_.size()) + " more)";
+    repaint();
+  }
   static bool inLearnButton(float x, float y) { return x >= kW - 228 && x < kW - 132 && y >= 16 && y < 46; }
   static bool inLoadButton(float x, float y) { return kHasFileBrowser && x >= kLoadX && x < kLoadX + kSmallW && y >= 16 && y < 46; }
   static bool inSaveButton(float x, float y) { return kHasFileBrowser && x >= kSaveX && x < kSaveX + kSmallW && y >= 16 && y < 46; }
@@ -394,7 +430,9 @@ class TonicDpfUI : public UI {
   std::vector<float> values_;
   std::vector<Ctl> ctls_;
   bool detail_ = false, fine_ = false, hoverButton_ = false, hoverLearn_ = false, learnMode_ = false;
-  bool hoverSave_ = false, hoverLoad_ = false, savingPreset_ = false;
+  bool hoverSave_ = false, hoverLoad_ = false, savingPreset_ = false, hoverVary_ = false, hoverUndo_ = false;
+  std::vector<std::vector<float>> undo_;  // values before each VARY (at most 32)
+  uint64_t varySeed_ = 1;
   std::string status_;  // result of the last preset load/save, shown under the title until the next click
   int armed_ = -1;
   tonic::ui::CcMap ccLive_{};

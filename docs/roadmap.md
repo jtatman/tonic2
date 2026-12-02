@@ -1,6 +1,6 @@
 # tonic2 roadmap
 
-Status: 2026-12-01. M8 is done (v0.1.0) and M9-M14 are done: every milestone in this plan is complete. This replaces the open-ended "what next" lists: everything below is sorted into
+Status: 2026-12-01. M8 is done (v0.1.0) and M9-M14 are done (v0.2.0): every milestone in this plan is complete. This replaces the open-ended "what next" lists: everything below is sorted into
 needs, wants and nice-to-haves, and grouped into milestones with exit criteria. Milestones M1-M7 (the
 Phase 1 core) are done; this document starts at M8. Beads epics track each milestone.
 

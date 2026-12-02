@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-02)
+
+Milestones M9-M14: a measurement bench, character blocks (saturation, analog filters, vintage dynamics and
+time effects), the Tonic Vintage instrument and Tonic Strip effect, effects inference from dry/wet pairs and
+measured preset variations. Additive over 0.1.0: no existing API was removed or changed in meaning, and every
+reference render from 0.1.0 is bit-identical. One behaviour fix: `Compressor` release now matches its setting
+(it measured about twice as long before).
 
 ### M14 Variations
 - `engine/variations.hpp`: `mutate`, `morph`, `breed`, `resampleUnlocked` in knob coordinates, portable
@@ -66,6 +72,13 @@
   `PassiveEq` (program-EQ boost/cut network, bell, high shelf).
 - 14 new bench devices; `character_tests` checks every block against its stated maths; reference renders
   `saturator_triode_saw`, `diode_ladder_sweep`, `sallen_key_sweep`, `tape_saw`.
+
+### M9 Measurement bench
+- `analysis/measure.hpp`: frequency and phase response, THD / THD+N against level, odd/even balance, SMPTE IMD,
+  latency, static curves, attack/release, RT60 (per octave band), noise and aliasing; devices in
+  `analysis/devices.hpp`.
+- `tonic2_measure` and the published report docs/measurements.md; `measure_effects_tests` gives every effect
+  measurement tests.
 
 ## 0.1.0 (2026-12-01)
 

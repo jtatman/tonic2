@@ -12,9 +12,11 @@ p.output(osc * env * 0.35f >> dsl::ladder(cutoff + env * 2500.f, 0.3f) >> dsl::p
 auto c = p.compile(48000, 512);   // c.graph, c.layout, c.error
 ```
 
-**Status: v0.1.0.** DSP kernels, graph and engine (lock-free, click-free graph swaps), parameters and macros,
+**Status: v0.2.0.** DSP kernels, graph and engine (lock-free, click-free graph swaps), parameters and macros,
 patching syntax, voices, mixer with loudness metering and a brickwall master limiter, presets, a DPF plugin
-adapter (VST3 / CLAP / LV2) and a standalone player. See the [API overview](docs/api.md), the
+adapter (VST3 / CLAP / LV2) and a standalone player; since 0.2.0 also a measurement bench, character blocks
+(saturation, analog filters, vintage dynamics and time effects), the Tonic Vintage instrument and Tonic Strip
+effect, effects inference and measured preset variations. See the [API overview](docs/api.md), the
 [changelog](CHANGELOG.md) and the [design document](https://github.com/jtatman/Tonic/blob/phase1-design/docs/phase1-core-design.md).
 
 For where machine learning could plug in (sound matching, text-to-patch, neural nodes), see the

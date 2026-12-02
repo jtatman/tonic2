@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "tonic/dsl/character.hpp"
 #include "tonic/dsl/mixer.hpp"
 #include "tonic/dsl/patch.hpp"
 #include "tonic/engine/events.hpp"
@@ -114,6 +115,52 @@ inline void polySynth(dsl::Patch& p) {
   p.output(voices * p.dbToGain(level) >> dsl::pan(0.f) >> dsl::delay(0.33, 0.35f, 0.25f));
 }
 
+// Vintage polysynth (M12), built only from the character blocks. Per voice: two detuned saws and a sub
+// square -> OTA Sallen-Key low-pass (envelope on cutoff) -> triode drive -> amp envelope. Then stereo:
+// BBD chorus -> spring reverb -> a console channel strip: input transformer, passive program EQ ("weight",
+// "air"), opto compressor ("punch"), tape stage ("warmth"). Macros give the plugin its main surface.
+inline void vintagePoly(dsl::Patch& p) {
+  using engine::ParamSpec;
+  using engine::UiPlace;
+  auto mk = [](const char* name, float min, float max, float def, const char* unit, bool log, UiPlace ui) {
+    ParamSpec s;
+    s.name = name; s.min = min; s.max = max; s.def = def; s.smoothSeconds = 0.05f; s.unit = unit; s.log = log; s.ui = ui;
+    return s;
+  };
+  auto cutoff = p.param(mk("cutoff", 80.f, 12000.f, 1200.f, "Hz", true, UiPlace::Main));
+  auto resonance = p.param(mk("resonance", 0.f, 1.1f, 0.35f, "", false, UiPlace::Main));
+  auto envAmt = p.param(mk("env amount", 0.f, 8000.f, 2500.f, "Hz", false, UiPlace::Detail));
+  auto decay = p.param(mk("decay", 0.05f, 4.f, 0.6f, "s", true, UiPlace::Detail));
+  auto detune = p.param(mk("detune", 0.f, 30.f, 8.f, "ct", false, UiPlace::Detail));
+  auto sub = p.param(mk("sub", 0.f, 1.f, 0.3f, "", false, UiPlace::Detail));
+  auto drive = p.param(mk("drive", 1.f, 8.f, 2.f, "", true, UiPlace::Detail));
+  auto chorus = p.param(mk("chorus", 0.f, 1.f, 0.6f, "", false, UiPlace::Main));
+  auto space = p.param(mk("space", 0.f, 1.f, 0.2f, "", false, UiPlace::Main));
+  auto warmth = p.param(mk("warmth", 0.f, 1.f, 0.4f, "", false, UiPlace::Main));
+  auto punch = p.param(mk("punch", 0.f, 1.f, 0.3f, "", false, UiPlace::Main));
+  auto weight = p.param(mk("weight", 0.f, 1.f, 0.3f, "", false, UiPlace::Detail));
+  auto air = p.param(mk("air", 0.f, 1.f, 0.3f, "", false, UiPlace::Detail));
+  auto level = p.param(mk("level", -36.f, 6.f, -3.f, "dB", false, UiPlace::Main));
+  p.midiCc(74, cutoff);
+  p.midiCc(71, resonance);
+  p.midiCc(93, chorus);
+  auto voices = p.voices({8, dsl::VoiceMode::Poly, 1, 0.f}, [&](dsl::Patch& v) {
+    auto env = v.adsr(0.004f, v.use(decay), 0.55f, v.use(decay) * 0.8f);
+    auto fenv = v.adsr(0.002f, v.use(decay) * 0.5f, 0.f, 0.4f);
+    auto ratio = v.dbToGain(v.use(detune) * 0.0050172f);  // 2^(cents / 1200)
+    auto osc = v.saw(v.pitch() * ratio) * 0.4f + v.saw(v.pitch() / ratio) * 0.4f +
+               v.square(v.pitch() * 0.5f, 0.5f) * (v.use(sub) * 0.5f);
+    auto fc = dsl::min(v.use(cutoff) + fenv * v.use(envAmt) * v.velocity(), 16000.f);
+    auto shaped = osc * 0.6f >> dsl::sallenKey(fc, v.use(resonance)) >> dsl::saturate(dsl::SaturationCurve::Triode, v.use(drive));
+    v.output(shaped * (env * v.velocity()));
+  });
+  auto strip = voices >> dsl::pan(0.f) >> dsl::bbdChorus(chorus) >> dsl::spring(2.2f, space * 0.4f) >>
+               dsl::transformer(warmth * 3.f + 1.f, 40.f) >>
+               dsl::passiveEq(60.f, weight * 9.f, weight * 5.f, 10000.f, air * 7.f, 0.7f, 18000.f, 0.f) >>
+               dsl::optoComp(-22.f, punch * 3.f, punch * 4.f) >> dsl::tape(warmth * 2.f + 1.f);
+  p.output(strip * p.dbToGain(level));
+}
+
 // A small mix: poly pad and mono bass in a "keys" group, a noise hat on its own strip, a delay return
 // fed by pad and hat sends, and a "space" macro that raises the send and lowers the dry pad.
 inline void mixedSong(dsl::Patch& p) {
@@ -200,6 +247,20 @@ inline std::vector<Demo> all() {
          return ev;
        },
        5.0, "small mix: poly pad and legato bass in a group, a noise hat, a delay return and a 'space' macro"},
+      {"vintage", vintagePoly,
+       [](double sr) {
+         std::vector<Event> ev;
+         const int chords[4][4] = {{45, 57, 60, 64}, {41, 57, 60, 65}, {43, 55, 59, 62}, {40, 55, 59, 64}};
+         const int bar = static_cast<int>(sr * 1.0);
+         for (int c = 0; c < 4; ++c)
+           for (int n : chords[c]) {
+             ev.push_back(Event::noteOn(c * bar, n, 0.8f));
+             ev.push_back(Event::noteOff(c * bar + bar * 7 / 8, n));
+           }
+         for (int k = 0; k <= 12; ++k) ev.push_back(Event::param(k * bar / 3, 0, 600.f + 250.f * k));  // cutoff sweep
+         return ev;
+       },
+       4.5, "8-voice vintage polysynth from the character blocks: detuned saws + sub into an OTA Sallen-Key and triode drive, BBD chorus, spring reverb and a console strip (transformer, passive EQ, opto compressor, tape)"},
       {"poly", polySynth,
        [](double sr) {
          std::vector<Event> ev;

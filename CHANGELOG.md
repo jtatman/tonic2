@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### M13 Effects inference
+- `analysis/fxinfer.hpp`: estimate a processing chain (EQ, saturation, compressor, echo, space, each one of
+  this library's blocks or empty) from a dry / processed pair. Impulse response by regularised deconvolution,
+  envelope-domain echo detection, objective-based echo-lag screening, greedy CMA-ES structure search with
+  equal-budget control refits, keep margin, pruning and an inaudibility cleanup. Synthetic material:
+  `dryPhrase`, `randomChain`.
+- `tonic2_fxinfer`: `dry.wav wet.wav --json` for real material, `--eval N` for held-out evaluation
+  (docs/fxinfer.md: saturation type 13/16, compressor 14/16, echo presence 15/16, space 16/16).
+- `render::readWav`: PCM 16/24/32-bit and float, WAVE_FORMAT_EXTENSIBLE, any chunk order.
+
 ### Effects: audio input and Tonic Strip
 - `Patch::audioIn(channels)` exposes the host's audio input (the graph's existing external input buses);
   `render::renderOffline` takes an optional input; the DPF adapter passes plugin inputs to the engine.

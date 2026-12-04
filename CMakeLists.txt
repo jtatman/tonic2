@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(tonic2 VERSION 0.2.0 LANGUAGES CXX)
+project(tonic2 VERSION 0.2.1 LANGUAGES CXX)
 
 option(TONIC2_BUILD_TESTS "Build tests and the golden-file tool" ON)
 

@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-04)
+
+Patch release: effects inference gave platform-dependent results, and its test failed on the Linux and
+macOS CI runners in 0.2.0. No API was removed or changed; `InferOptions::restarts` is new (default 1).
 
 ### Fixes
 - Effects inference: the fitted echo time stays within 4 % of the lag it was measured at, and after all
